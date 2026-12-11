@@ -20,7 +20,7 @@ const features = z.object({
 const body = z.object({
   id: z.string().min(1).max(100).optional(),
   action: z.enum(["deny", "approve", "override", "delete"]),
-  recipient: z.string().regex(/^0x[0-9a-fA-F]{1,64}$/),
+  recipient: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
   amount: z.number().positive().max(1e9),
   reason: z.string().max(500),
   kind: z.enum(["hard", "soft", "context"]),

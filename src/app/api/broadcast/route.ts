@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { broadcastSigned } from "@/lib/chain";
-import { getRuntime } from "@/lib/runtime";
-import { executeAllowed } from "@/lib/service";
+import { createArcPublicClient, getArcTransactionReceipt } from "@/lib/arc-client";
+import { arcExecutionAllowed, arcTransactionUrl } from "@/lib/arc-config";
 import { createLimiter, limited } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
@@ -9,21 +8,26 @@ export const maxDuration = 60;
 const sendLimit = createLimiter({ limit: 5, windowMs: 60_000 });
 
 const body = z.object({
-  bytes: z.string().min(1).max(20_000),
-  signature: z.string().min(1).max(2_000),
-  network: z.enum(["testnet", "mainnet"]).optional(),
+  hash: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
 });
 
-/** Submits what the visitor's wallet signed, through Tatum. */
+/** Returns the on-chain receipt for a hash produced by the connected Arc wallet. */
 export async function POST(req: Request) {
   const tooMany = limited(sendLimit, req);
   if (tooMany) return tooMany;
-  if (!executeAllowed(process.env)) return Response.json({ error: "Sending is off on this deployment." }, { status: 403 });
+  if (!arcExecutionAllowed(process.env)) return Response.json({ error: "Sending is off on this deployment." }, { status: 403 });
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "invalid input" }, { status: 400 });
   try {
-    const rt = getRuntime(parsed.data.network);
-    return Response.json({ digest: await broadcastSigned(rt.client, parsed.data.bytes, parsed.data.signature), network: rt.network });
+    const receipt = await getArcTransactionReceipt(createArcPublicClient(), parsed.data.hash as `0x${string}`);
+    return Response.json({
+      digest: parsed.data.hash,
+      network: "arc-testnet",
+      chainId: 5042002,
+      status: receipt.status,
+      blockNumber: receipt.blockNumber.toString(),
+      explorerUrl: arcTransactionUrl(parsed.data.hash),
+    });
   } catch (e) {
     return Response.json({ error: "send failed", detail: String((e as Error).message).slice(0, 200) }, { status: 503 });
   }

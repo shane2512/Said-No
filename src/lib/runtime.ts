@@ -1,10 +1,13 @@
-import { MemWal } from "@mysten-incubation/memwal";
 import { createGrpcChainSource, createTatumClient } from "./chain";
 import { getNetworkConfig, type Network } from "./config";
-import { fromMemWal, type MemLike } from "./memory";
+import type { MemLike } from "./memory";
 import { createLocalMem } from "./memory-local";
-import type { ChainSource } from "./tatum";
+import type { ChainSource } from "./chain-types";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
+import { LiveMorseRepository, createMorseMemLike, getMorseConfig } from "./morse";
+import { createArcPublicClient } from "./arc-client";
+import { createArcChainSource } from "./arc-chain-source";
+import { getArcConfig } from "./arc-config";
 
 const clean = (v?: string) => (v ?? "").trim().replace(/^["']|["']$/g, "");
 
@@ -14,6 +17,29 @@ export type Runtime = {
   client: SuiGrpcClient;
   source: ChainSource;
 };
+
+export type ArcRuntime = {
+  network: "arc-testnet";
+  chainId: number;
+  memory: "walrus" | "local";
+  source: ChainSource;
+};
+
+let arcRuntime: ArcRuntime | undefined;
+
+export function getArcRuntime(): ArcRuntime {
+  if (arcRuntime) return arcRuntime;
+  const config = getArcConfig(process.env);
+  const client = createArcPublicClient(config);
+  const morse = getMorseConfig(process.env);
+  arcRuntime = {
+    network: "arc-testnet",
+    chainId: config.chainId,
+    memory: morse.enabled ? "walrus" : "local",
+    source: createArcChainSource(client, config),
+  };
+  return arcRuntime;
+}
 
 // Survives dev hot reloads so the local memory backend keeps its contents between edits.
 type Store = { owners: Map<string, MemLike>; byNetwork: Partial<Record<Network, Runtime>> };
@@ -49,17 +75,10 @@ export function getMemory(owner: string): MemLike {
   const have = s.owners.get(owner);
   if (have) return have;
   const env = process.env;
-  const mem = isLocal()
-    ? createLocalMem()
-    : fromMemWal(
-        MemWal.create({
-          key: clean(env.MEMWAL_DELEGATE_KEY),
-          accountId: clean(env.MEMWAL_ACCOUNT_ID),
-          serverUrl: clean(env.MEMWAL_SERVER_URL) || "https://relayer.memory.walrus.xyz",
-          namespace: `wallet-${owner}`,
-        }),
-        `wallet-${owner}`,
-      );
+  const morse = getMorseConfig(env);
+  const mem = morse.enabled
+    ? createMorseMemLike(new LiveMorseRepository(morse), owner)
+    : createLocalMem();
   s.owners.set(owner, mem);
   return mem;
 }
