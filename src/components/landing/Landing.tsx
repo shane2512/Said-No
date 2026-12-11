@@ -67,8 +67,8 @@ function CheckForm() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!/^0x[0-9a-fA-F]{1,64}$/.test(address.trim())) {
-      setState({ tone: "err", msg: "That does not look like a Sui address. It should start with 0x." });
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address.trim())) {
+      setState({ tone: "err", msg: "That does not look like an EVM address. Use 40 hexadecimal characters after 0x." });
       return;
     }
     // The check runs against your own wallet, so it happens on the app page after you connect.
@@ -79,7 +79,7 @@ function CheckForm() {
   return (
     <form className="foot-form" id="check" onSubmit={submit} aria-label="Check an address">
       <label htmlFor="addr">Check a stranger before you send*</label>
-      <input id="addr" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Paste a Sui address, 0x…" spellCheck={false} autoComplete="off" />
+      <input id="addr" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Paste an EVM recipient, 0x…" spellCheck={false} autoComplete="off" />
       <p className="foot-res" role="status">
         {state.tone === "ok" ? <b>{state.msg}</b> : state.msg}
       </p>
@@ -157,9 +157,9 @@ export default function Landing() {
           <div className="hero-x" aria-hidden><XTile /></div>
           <div className="rail">
             <a href="#top" aria-label="Back to top"><Target /></a>
-            <a href="https://docs.wal.app/walrus-memory" target="_blank" rel="noreferrer" aria-label="Walrus Memory docs"><img className="lg" src="/logos/walrus.svg" alt="Walrus" /></a>
-            <a href="https://docs.tatum.io/reference/rpc-sui" target="_blank" rel="noreferrer" aria-label="Tatum Sui docs"><img className="lg" src="/logos/tatum.svg" alt="Tatum" /></a>
-            <a href="https://docs.sui.io" target="_blank" rel="noreferrer" aria-label="Sui docs"><img className="lg" src="/logos/sui.svg" alt="Sui" /></a>
+            <a href="https://rpc.testnet.arc.io" target="_blank" rel="noreferrer" aria-label="Arc Testnet RPC"><img className="lg" src="/logos/tatum.svg" alt="Arc" /></a>
+            <a href="https://docs.morsecms.xyz/quick-start-sdk.html" target="_blank" rel="noreferrer" aria-label="Morse SDK docs"><img className="lg" src="/logos/walrus.svg" alt="Morse" /></a>
+            <a href="https://explorer.testnet.arc.io" target="_blank" rel="noreferrer" aria-label="Arc Testnet explorer"><span>ARC</span></a>
             <a href="https://seal-docs.wal.app/" target="_blank" rel="noreferrer" aria-label="Seal docs"><img className="lg" src="/logos/seal-icon.png" alt="Seal" /></a>
             <a href="https://tatum.io/hackathon/total-recall" target="_blank" rel="noreferrer" aria-label="Total Recall hackathon">HCK</a>
           </div>
@@ -274,7 +274,7 @@ export default function Landing() {
             </div>
             <div /><div />
             <div className="cell">
-              <p className="para">It does not decide what is dangerous. It remembers what you decided was not worth the risk. Tatum supplies the live chain facts, Walrus Memory supplies your own reasoning, and Said-No puts them side by side before you sign.</p>
+              <p className="para">It does not decide what is dangerous. It remembers what you decided was not worth the risk. Arc supplies live USDC facts, Morse/Walrus supplies your own reasoning, and Said-No puts them side by side before you sign.</p>
               <a className="cta" href="/docs" style={{ margin: "50rem 32rem 0" }}>Read how it works</a>
             </div>
           </div>
@@ -465,12 +465,12 @@ export default function Landing() {
           <div className="foot-r"><span>Nothing is sent. <a href="/app" style={{ textDecoration: "underline" }}>Full check</a></span><button className="cta" form="check" type="submit">Check it</button></div>
         </div>
         <div className="foot-links">
-          <div><h4>Built on</h4><a href="https://docs.wal.app/walrus-memory" target="_blank" rel="noreferrer"><Logo name="Walrus Memory" /> Memory</a><a href="https://docs.tatum.io/reference/rpc-sui" target="_blank" rel="noreferrer"><Logo name="Tatum" /></a><a href="https://docs.sui.io" target="_blank" rel="noreferrer"><Logo name="Sui" /> Sui</a></div>
+          <div><h4>Built on</h4><a href="https://rpc.testnet.arc.io" target="_blank" rel="noreferrer"><Logo name="Arc" /> Arc</a><a href="https://docs.morsecms.xyz/quick-start-sdk.html" target="_blank" rel="noreferrer"><Logo name="Morse" /> Morse</a><a href="https://docs.wal.app/" target="_blank" rel="noreferrer"><Logo name="Walrus" /> Walrus</a></div>
           <div><h4>Quick links</h4><a href="/app">Check a send</a><a href="/lab">Memory Lab</a><a href="/docs">Docs</a><a href="#faq">FAQ</a></div>
-          <div><h4>Honesty</h4><span>Counted statistics, not ML</span><span>Demo data is labelled</span><span>Delegates are read/write</span></div>
-          <div className="r"><h4>Hackathon</h4><a href="https://tatum.io/hackathon/total-recall" target="_blank" rel="noreferrer">Total Recall</a><span>Track 3: Consumer Finance</span><span>Best Walrus Memory</span></div>
+          <div><h4>Honesty</h4><span>Counted statistics, not ML</span><span>Demo data is labelled</span><span>Server keys never move Arc funds</span></div>
+          <div className="r"><h4>Challenge</h4><span>Arc + Walrus</span><span>USDC transfer</span><span>Morse/Walrus storage</span></div>
         </div>
-        <div className="copy"><span>© 2026</span><span>SAID-NO. AN ENTRY IN THE TATUM x WALRUS MEMORY HACKATHON. TRACKS: CONSUMER FINANCE AND BEST WALRUS MEMORY.</span></div>
+        <div className="copy"><span>© 2026</span><span>SAID-NO. ARC TESTNET USDC CONSENT FIREWALL WITH MORSE/WALRUS DECISION MEMORY.</span></div>
         <div className="giant">
           <i className="sq" style={{ left: "20rem", top: "20rem" }} /><i className="sq" style={{ right: "20rem", top: "20rem" }} />
           <i className="sq" style={{ left: "20rem", bottom: "20rem" }} /><i className="sq" style={{ right: "20rem", bottom: "20rem" }} />
