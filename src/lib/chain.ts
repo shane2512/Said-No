@@ -5,7 +5,7 @@ import { fromBase64 } from "@mysten/sui/utils";
 import { GrpcTransport } from "@protobuf-ts/grpc-transport";
 import { ChannelCredentials } from "@grpc/grpc-js";
 import type { NetworkConfig } from "./config";
-import type { ChainSource } from "./tatum";
+import type { ChainSource } from "./chain-types";
 
 const SUI_COIN = "::sui::SUI";
 const MIST_PER_SUI = 1_000_000_000;
