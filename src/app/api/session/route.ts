@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 const limit = createLimiter({ limit: 10, windowMs: 60_000 });
 
 const body = z.object({
-  address: z.string().regex(/^0x[0-9a-fA-F]{1,64}$/),
+  address: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
   expires: z.number().int(),
   signature: z.string().min(1).max(2_000),
 });
