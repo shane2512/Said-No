@@ -71,10 +71,10 @@ describe("screening and meaning match", () => {
   const run = (source: object, mem = noMem, note?: string) =>
     checkSend({ sender: "0xme", recipient: "0xr", amount: 1, note }, { source: { ...base, ...source }, mem, hour: () => 14, timing });
 
-  it("holds a send to an address Tatum lists as malicious", async () => {
+  it("holds a send to an address screening lists as malicious", async () => {
     const r = await run({ screen: async () => ({ flagged: true, why: "Trust trading scam site" }) });
     expect(r.verdict.level).toBe("hold");
-    expect(r.verdict.reasons.join(" ")).toMatch(/malicious.*scam site/);
+    expect(r.verdict.reasons.join(" ")).toMatch(/flagged.*scam site/i);
   });
   it("still checks the send when screening fails, and says it is unscreened", async () => {
     const r = await run({ screen: async () => { throw new Error("500"); } });

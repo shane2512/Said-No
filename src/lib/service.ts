@@ -1,7 +1,8 @@
 import { evaluate, habits, learnWeights, type Weights } from "./engine";
 import { deriveFeatures } from "./features";
 import { loadDecisions, saveDecision, similarRefusals, type MemLike } from "./memory";
-import { getChainFacts, type ChainFacts, type ChainSource, type RequestLogEntry, type Timing } from "./tatum";
+import { getChainFacts } from "./chain-facts";
+import type { ChainFacts, ChainSource, RequestLogEntry, Timing } from "./chain-types";
 import type { Decision, Features, Level, Verdict } from "./types";
 
 const ORDER: Level[] = ["normal", "reminder", "reflection", "hold"];
@@ -51,7 +52,7 @@ export function riskSignals(f: Features, facts: ChainFacts): { text: string; lev
 }
 
 /**
- * Combines live chain facts (Tatum) with the user's remembered decisions (Walrus Memory).
+ * Combines live Arc chain facts with the user's remembered Morse/Walrus decisions.
  * Fails closed: any unavailable input raises the verdict to at least "reflection".
  */
 export async function checkSend(
@@ -89,8 +90,8 @@ export async function checkSend(
   const weights = learnWeights(rebased);
   const verdict = evaluate({ ...features, amountRatio: input.amount / baseline }, input.recipient, rebased, weights);
   const extra: string[] = [];
-  if (!available) extra.push(`Tatum check unavailable: ${facts.reason}`);
-  if (!memoryOk) extra.push("memory unavailable: could not read your past decisions");
+  if (!available) extra.push(`Arc chain check unavailable: ${facts.reason}`);
+  if (!memoryOk) extra.push("Morse/Walrus memory unavailable: could not read your past decisions");
   if (available && !facts.dryRunOk) extra.push("simulation failed: the dry-run of this send did not succeed");
   if (available) {
     for (const s of riskSignals(features, facts)) {
@@ -99,7 +100,7 @@ export async function checkSend(
     }
     if (facts.screen.status === "flagged") {
       verdict.level = "hold";
-      verdict.reasons.push(`Tatum lists this address as malicious${facts.screen.why ? `: ${facts.screen.why}` : ""}.`);
+      verdict.reasons.push(`Address screening flagged this recipient${facts.screen.why ? `: ${facts.screen.why}` : ""}.`);
     }
   }
   // Optional note: if it means what an earlier refusal meant, quote that refusal. A nudge, never a block.
