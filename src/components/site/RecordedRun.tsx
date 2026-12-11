@@ -21,13 +21,13 @@ export default function RecordedRun() {
         <p style={{ fontSize: "15.5rem", lineHeight: "24rem", color: "var(--muted)", marginBottom: "20rem" }}>
           <span className="badge">Recorded, not live</span>
           <br />
-          Captured {FILE.recordedOn} from the real app: live Tatum on Sui testnet, and a memory saved to Walrus. The memory is labelled demo, and its reason is tidied here (the original test run used different wording).
+          Recorded demo data from the original app run. It is retained only as an engine replay fixture; it is not presented as a live Arc transfer or live Morse write.
         </p>
         <div>
           {STEPS.map((t, n) => (
             <button className="scen" key={t.title} onClick={() => setI(n)} aria-current={n === i ? "step" : undefined} style={n === i ? { background: "var(--panel)", borderColor: "var(--orange)" } : undefined}>
               {n + 1}. {t.title}
-              <small>{t.amount} SUI</small>
+              <small>{t.amount} USDC</small>
             </button>
           ))}
         </div>
@@ -56,7 +56,7 @@ export default function RecordedRun() {
           )}
           {i === 3 && (
             <p className="v-meta" style={{ marginTop: "8rem" }}>
-              The real send: <a href={`https://suiscan.xyz/testnet/tx/${FILE.digest}`} target="_blank" rel="noreferrer">{short(FILE.digest)}</a> on Sui testnet.
+              Historical recording: <span>{short(FILE.digest)}</span>. It is not an Arc Testnet transaction hash.
             </p>
           )}
           <div className="acts">

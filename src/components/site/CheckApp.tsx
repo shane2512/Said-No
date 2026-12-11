@@ -1,9 +1,6 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { DAppKitProvider, useCurrentAccount, useDAppKit } from "@mysten/dapp-kit-react";
-import { ConnectButton } from "@mysten/dapp-kit-react/ui";
-import { dAppKit } from "./wallet";
 import { useSession } from "./useSession";
 import { Corners, Display } from "../landing/Display";
 import { blobUrl, getStatus, LEVELS, postJson, short, waitForBlob, when, type CheckResponse, type Decision, type Status } from "./api";
@@ -11,28 +8,22 @@ import RecordedRun from "./RecordedRun";
 import Shell from "./Shell";
 
 const SCENARIOS = [
-  { label: "A new recipient", sub: "0.5 SUI, right now", recipient: `0x${"ab".repeat(32)}`, amount: 0.5, hour: undefined },
-  { label: "A late-night send", sub: "1 SUI at 02:00", recipient: `0x${"cd".repeat(32)}`, amount: 1, hour: 2 },
-  { label: "A small test send", sub: "0.01 SUI, right now", recipient: `0x${"ef".repeat(32)}`, amount: 0.01, hour: undefined },
+  { label: "A new recipient", sub: "0.5 USDC, right now", recipient: `0x${"ab".repeat(32)}`, amount: 0.5, hour: undefined },
+  { label: "A late-night send", sub: "1 USDC at 02:00", recipient: `0x${"cd".repeat(32)}`, amount: 1, hour: 2 },
+  { label: "A small test send", sub: "0.01 USDC, right now", recipient: `0x${"ef".repeat(32)}`, amount: 0.01, hour: undefined },
 ];
 
-const EXAMPLE_SENDER = "0x75f0cd348b6fa757807d13f751ce05ab329fedaaae5aa67281393be00109c296";
+const EXAMPLE_SENDER = "0x75f0cd348b6fa757807d13f751ce05ab329fedaa";
 
 type Save = { state: "idle" } | { state: "saving"; what: string } | { state: "saved"; what: string; blobId?: string } | { state: "error"; msg: string };
 
 export default function CheckApp() {
-  return (
-    <DAppKitProvider dAppKit={dAppKit}>
-      <CheckInner />
-    </DAppKitProvider>
-  );
+  return <CheckInner />;
 }
 
 function CheckInner() {
-  const account = useCurrentAccount();
-  const kit = useDAppKit();
   const session = useSession();
-  const sender = account?.address;
+  const sender = session.address ?? undefined;
   const [status, setStatus] = useState<Status | null>(null);
   const [recipient, setRecipient] = useState("");
   const [guest, setGuest] = useState(EXAMPLE_SENDER);
@@ -50,8 +41,7 @@ function CheckInner() {
   const [sendMsg, setSendMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [sending, setSending] = useState(false);
   const [why, setWhy] = useState(false);
-  const [picked, setPicked] = useState<Status["network"] | null>(null);
-  const net = picked ?? status?.network ?? "testnet";
+  const net = "testnet";
   // Reflection is a short pause, not a quiz: the button simply unlocks after a few seconds.
   const [wait, setWait] = useState(0);
   useEffect(() => {
@@ -73,9 +63,9 @@ function CheckInner() {
     const to = (override?.recipient ?? recipient).trim();
     const amt = override?.amount ?? Number(amount);
     const from = sender ?? guest.trim();
-    if (!/^0x[0-9a-fA-F]{1,64}$/.test(to)) { setFormErr("Enter a Sui address starting with 0x."); return null; }
+    if (!/^0x[0-9a-fA-F]{40}$/.test(to)) { setFormErr("Enter a 40-character EVM address starting with 0x."); return null; }
     if (!Number.isFinite(amt) || amt <= 0) { setFormErr("Enter an amount above 0."); return null; }
-    if (!/^0x[0-9a-fA-F]{1,64}$/.test(from)) { setFormErr("Enter the address to check from, or connect your wallet."); return null; }
+    if (!/^0x[0-9a-fA-F]{40}$/.test(from)) { setFormErr("Enter the address to check from, or connect your wallet."); return null; }
     setFormErr("");
     setBusy(true);
     setCheckErr("");
@@ -124,7 +114,7 @@ function CheckInner() {
     });
     if (code === 429) throw new Error("Memory is busy. Wait a moment and try again; nothing was lost.");
     if (code === 403) throw new Error(data.error);
-    if (code !== 202) throw new Error("Saving failed, so nothing was remembered.");
+    if (code !== 202) throw new Error(data.detail ?? data.error ?? "Saving failed, so nothing was remembered.");
     return data.jobId as string;
   }
 
@@ -146,6 +136,7 @@ function CheckInner() {
       setSave({ state: "saved", what: "Refusal remembered.", blobId });
       setDenying(false);
       setReason("");
+      await runCheck();
     } catch (err) {
       setSave({ state: "error", msg: (err as Error).message });
     }
@@ -171,20 +162,19 @@ function CheckInner() {
     try {
       if (!(await session.signIn())) throw new Error("Sign in with your wallet first. Signing moves no funds.");
       let digest: string | undefined;
+      let explorerUrl: string | undefined;
       if (status?.executeOn && sender) {
         const built = await postJson("/api/build", { sender, recipient: recipient.trim(), amount: Number(amount), acknowledged: true, hour: hour ?? new Date().getHours(), network: net });
         if (built.status !== 200) throw new Error(built.data.error ?? "The send could not be prepared.");
-        // Your wallet asks you to approve and signs. The server never sees a key.
-        const signed = await kit.signTransaction({ transaction: built.data.transaction, network: net });
-        const sent = await postJson("/api/broadcast", { bytes: signed.bytes, signature: signed.signature, network: net });
-        if (sent.status !== 200) throw new Error(sent.data.detail ?? sent.data.error ?? "The send failed.");
-        digest = sent.data.digest;
+        const sent = await session.sendUsdc(built.data.recipient, built.data.amountDisplay);
+        digest = sent.hash;
+        explorerUrl = sent.explorerUrl;
       }
       await decide(res.verdict.level === "normal" ? "approve" : "override", "Approved after the check", "context");
       setSendMsg({
         tone: "ok",
         text: digest
-          ? `Sent on ${res.network}. Digest ${digest}. Your approval counts as evidence next time.`
+          ? `Sent on Arc Testnet. Hash ${digest}. ${explorerUrl ?? ""} Your approval counts as evidence next time.`
           : "Approved. Execution is off on this deployment, so nothing was sent. Your approval counts as evidence next time.",
       });
     } catch (err) {
@@ -207,26 +197,20 @@ function CheckInner() {
         <div className="panel" style={{ gridColumn: "span 2", height: "220rem" }}><Display text="CHECK A SEND" className="title" /></div>
         <div className="tcell">
           <div className="bullet" data-scramble style={{ fontSize: "25rem", lineHeight: "34rem" }}>Before you sign</div>
-          <div className="sub">Tatum reads the chain. Memory recalls you.</div>
+          <div className="sub">Arc reads the chain. Morse recalls you.</div>
         </div>
         <div className="stat" aria-label="This deployment" style={{ zIndex: 30 }}>
           <div className="stat-r">
             <span>Chain</span>
-            <span role="group" aria-label="Sui network" style={{ display: "inline-flex", gap: "8rem" }}>
-              {(["testnet", "mainnet"] as const).map((n) => (
-                <button key={n} type="button" aria-pressed={net === n} disabled={!status}
-                  onClick={() => { setPicked(n); kit.switchNetwork(n); setRes(null); setCheckErr(""); setSendMsg(null); }}
-                  style={{ padding: "2rem 10rem", border: "1rem solid var(--line)", textTransform: "uppercase", fontSize: "13rem", borderColor: net === n ? "var(--text)" : undefined, opacity: net === n ? 1 : 0.55 }}>{n}</button>
-              ))}
-            </span>
+            <span aria-label="Arc network" style={{ textTransform: "uppercase" }}>Arc Testnet</span>
           </div>
-          <div className="stat-r"><span>Memory</span><span className={status?.memory === "local" ? "warn" : undefined}>{status ? (status.memory === "local" ? "Local, not Walrus" : "Walrus mainnet") : "…"}</span></div>
+          <div className="stat-r"><span>Memory</span><span className={status?.memory === "local" ? "warn" : undefined}>{status ? (status.memory === "local" ? "Local (not published)" : "Morse/Walrus") : "…"}</span></div>
           <div className="stat-r"><span>Execution</span><span>{status ? (status.executeOn ? "On" : "Off") : "…"}</span></div>
           <div className="stat-r"><span>Wallet</span><span>{sender ? short(sender) : "Not connected"}</span></div>
           <div className="stat-r"><span>Your memory</span><span>{session.signedIn ? "Unlocked" : "Locked"}</span></div>
           <div style={{ marginTop: "12rem", display: "flex", gap: "10rem", alignItems: "center", flexWrap: "wrap" }}>
-            <ConnectButton />
-            {sender && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => { void kit.disconnectWallet(); setRes(null); }}>Disconnect</button>}
+            {!sender && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => void session.connect()}>Connect EVM wallet</button>}
+            {sender && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => { session.disconnect(); setRes(null); }}>Disconnect</button>}
           </div>
         </div>
       </div>
@@ -240,11 +224,11 @@ function CheckInner() {
               <input value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="0x…" spellCheck={false} autoComplete="off" />
             </label>
             {!sender && (
-              <label className="fld"><span>Check from (any Sui address, no wallet needed)</span>
+              <label className="fld"><span>Check from (any Arc address, no wallet needed)</span>
                 <input value={guest} onChange={(e) => setGuest(e.target.value)} placeholder="0x…" spellCheck={false} autoComplete="off" />
               </label>
             )}
-            <label className="fld"><span>Amount (SUI)</span>
+            <label className="fld"><span>Amount (USDC)</span>
               <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
             </label>
             <label className="fld"><span>What is it for? (optional)</span>
@@ -271,7 +255,7 @@ function CheckInner() {
             </div>
 
             {!res && !checkErr && !busy && <p className="v-idle">Enter a send, or pick one on the left. No wallet needed to run a check, and nothing is sent until you approve it.{status?.writesOn === false && <> Saving is off here, so <a href="#recorded" style={{ color: "var(--orange)", textDecoration: "underline" }}>watch the recorded run</a> to see a refusal change a decision.</>}</p>}
-            {busy && <p className="v-idle"><i className="pending" />Reading the chain through Tatum and recalling your memory…</p>}
+            {busy && <p className="v-idle"><i className="pending" />Reading Arc and recalling Morse/Walrus memory…</p>}
             {checkErr && <p className="v-head warn" role="alert">{checkErr}</p>}
 
             {res && v && !busy && (
@@ -281,7 +265,7 @@ function CheckInner() {
                     <h2 className="v-head" style={{ fontWeight: 400 }}>Your memory changed this decision.</h2>
                     <blockquote className="v-quote">“{top.reason}”</blockquote>
                     <p className="v-meta">
-                      {when(top.ts)}, {top.action === "deny" ? "you denied" : "you decided on"} {top.amount} SUI.{" "}
+                      {when(top.ts)}, {top.action === "deny" ? "you denied" : "you decided on"} {top.amount} USDC.{" "}
                       {top.blobId && (blobUrl(top.blobId)
                         ? <>Memory <a href={blobUrl(top.blobId)} target="_blank" rel="noreferrer">{top.blobId}</a> (encrypted, so Walruscan shows no readable data)</>
                         : <>Memory {top.blobId} (local)</>)}
@@ -305,11 +289,11 @@ function CheckInner() {
 
                 {!denying && (
                   <div className="acts">
-                    <button className="cta" onClick={() => { setDenying(true); setSave({ state: "idle" }); }} disabled={!canSave}>Deny this send</button>
+                    {save.state !== "saved" && <button className="cta" onClick={() => { setDenying(true); setSave({ state: "idle" }); }} disabled={!canSave}>Deny this send</button>}
                     <button className="btn" onClick={proceed} disabled={sending || !canSave || wait > 0}>
                       {sending ? "Working…" : wait > 0 ? `Take a breath… ${wait}` : v.level === "normal" ? "Proceed" : v.level === "reminder" ? "Send anyway" : "Yes, this is intentional"}
                     </button>
-                    {save.state === "saved" && <button className="btn" onClick={() => runCheck()}>Repeat this send</button>}
+                    {save.state === "saved" && <button className="btn" onClick={() => runCheck()}>Re-check this send</button>}
                   </div>
                 )}
                 {!canSave && <p className="note">Saving decisions is off on this deployment. The check above is still real.</p>}
@@ -326,7 +310,7 @@ function CheckInner() {
                         <option value="hard">Hard: never send to this address</option>
                       </select>
                     </label>
-                    {!sender && <p className="note">Saving needs your wallet, because memories are kept per wallet. <ConnectButton /></p>}
+                    {!sender && <p className="note">Saving needs your wallet, because memories are kept per wallet. <button className="link-btn" type="button" onClick={() => void session.connect()}>Connect EVM wallet</button></p>}
                     <div className="acts">
                       <button className="cta" type="submit" disabled={save.state === "saving"}>Save my refusal</button>
                       <button className="btn" type="button" onClick={() => setDenying(false)}>Cancel</button>
@@ -336,7 +320,7 @@ function CheckInner() {
 
                 {save.state === "saving" && <p className="note"><i className="pending" />Saving {save.what}. Walrus Memory takes about 25 seconds.</p>}
                 {save.state === "saved" && (
-                  <p className="note"><b>{save.what}</b> {save.blobId && <>Memory {save.blobId}. </>}A denied send never touches the chain, so this memory is the proof. Repeat the send to see the difference.</p>
+                  <p className="note"><b>{save.what}</b> {save.blobId && <>Memory {save.blobId}. </>}This check now includes your refusal. No transfer was sent.</p>
                 )}
                 {save.state === "error" && <p className="note warn" role="alert">{save.msg}</p>}
                 {sendMsg && <p className={`note ${sendMsg.tone === "err" ? "warn" : ""}`} role="status" style={{ wordBreak: "break-all" }}>{sendMsg.text}</p>}
@@ -381,14 +365,14 @@ interaction  ${best.parts.interaction.toFixed(2)}  [${res.weights.interaction.to
 
         {/* facts */}
         <div className="col">
-          <div className="col-h">Tatum says</div>
+          <div className="col-h">Arc says</div>
           {!res && <p style={{ color: "var(--muted)", fontSize: "16rem", lineHeight: "25rem" }}>Live chain facts appear here after the check.</p>}
           {res && !f && <p className="warn" style={{ fontSize: "16rem", lineHeight: "25rem" }}>The check is unavailable right now, so the verdict was raised.</p>}
           {f && (
             <>
-              <div className="fact"><span>Your balance</span><span>{f.balance.toFixed(3)} SUI</span></div>
+              <div className="fact"><span>Your balance</span><span>{f.balance.toFixed(6)} USDC</span></div>
               <div className="fact"><span>Recipient</span><span>{f.priorToRecipient === 0 ? "New to you" : `${f.priorToRecipient} past sends`}</span></div>
-              <div className="fact"><span>Your usual send</span><span>{f.medianAmount > 0 ? `${f.medianAmount} SUI` : "No history yet"}</span></div>
+              <div className="fact"><span>Your usual send</span><span>{f.medianAmount > 0 ? `${f.medianAmount} USDC` : "No history yet"}</span></div>
               <div className="fact"><span>Sends counted</span><span>{f.priorTxCount >= 50 ? "50+" : f.priorTxCount}</span></div>
               <div className="fact"><span>Scam list</span><span className={f.screen.status === "flagged" ? "warn" : undefined}>{f.screen.status === "flagged" ? "Flagged" : f.screen.status === "clear" ? "Not listed" : "Not checked"}</span></div>
               <div className="fact"><span>Dry-run</span><span className={f.dryRunOk ? undefined : "warn"}>{f.dryRunOk ? "Would succeed" : "Would fail"}</span></div>

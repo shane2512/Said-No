@@ -1,6 +1,6 @@
 import type { Decision, Features, Level, Verdict } from "@/lib/types";
 import type { Weights } from "@/lib/engine";
-import type { ChainFacts, RequestLogEntry } from "@/lib/tatum";
+import type { ChainFacts, RequestLogEntry } from "@/lib/chain-types";
 
 export type Status = {
   network: "testnet" | "mainnet";

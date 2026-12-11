@@ -2,10 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Corners, Display } from "../landing/Display";
-import { DAppKitProvider, useDAppKit } from "@mysten/dapp-kit-react";
-import { ConnectButton } from "@mysten/dapp-kit-react/ui";
 import { authHeaders, blobUrl, getStatus, postJson, short, waitForBlob, when, type Decision, type Status } from "./api";
-import { dAppKit } from "./wallet";
 import { useSession } from "./useSession";
 import Shell from "./Shell";
 import { PROOF_ROWS } from "@/lib/proof";
@@ -18,16 +15,11 @@ const PRESETS: { label: string; reason: string; recipient: string; amount: numbe
 ];
 
 export default function LabApp() {
-  return (
-    <DAppKitProvider dAppKit={dAppKit}>
-      <LabInner />
-    </DAppKitProvider>
-  );
+  return <LabInner />;
 }
 
 function LabInner() {
   const session = useSession();
-  const kit = useDAppKit();
   const [status, setStatus] = useState<Status | null>(null);
   const [items, setItems] = useState<Decision[] | null>(null);
   const [ignored, setIgnored] = useState(0);
@@ -98,8 +90,8 @@ function LabInner() {
             Kept per wallet. Sign in to unlock; no funds move.
           </p>
           <div style={{ display: "flex", gap: "10rem", alignItems: "center", flexWrap: "wrap" }}>
-            <ConnectButton />
-            {session.address && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => { void kit.disconnectWallet(); }}>Disconnect</button>}
+            {!session.address && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => void session.connect()}>Connect EVM wallet</button>}
+            {session.address && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => session.disconnect()}>Disconnect</button>}
           </div>
           {session.address && !session.signedIn && <button className="cta" style={{ marginTop: "14rem" }} onClick={() => session.signIn()} disabled={session.busy}>{session.busy ? "Waiting for your wallet…" : "Sign in to unlock"}</button>}
           {session.error && <p className="note warn" role="alert">{session.error}</p>}
@@ -112,7 +104,7 @@ function LabInner() {
           <div>
             {PRESETS.map((p) => (
               <button className="scen" key={p.label} onClick={() => addPreset(p)} disabled={!!busy || !canWrite || !session.signedIn}>
-                <Corners />{p.label}<small>{p.amount} SUI, {p.kind} memory</small>
+                <Corners />{p.label}<small>{p.amount} USDC, {p.kind} memory</small>
               </button>
             ))}
           </div>
@@ -139,7 +131,7 @@ function LabInner() {
               {PROOF_ROWS.map((d) => (
                 <div className="mem" key={d.id}>
                   <div><span className={`badge ${d.action === "deny" ? "deny" : ""}`}>{d.action}</span><small style={{ marginTop: "8rem" }}>{d.kind}</small></div>
-                  <div className="why-txt">{d.id}<small style={{ marginTop: "6rem" }}>{d.amount} SUI, reason encrypted</small></div>
+                  <div className="why-txt">{d.id}<small style={{ marginTop: "6rem" }}>{d.amount} USDC, reason stored by Morse</small></div>
                   <div><span className="badge">example</span></div>
                   <small><a href={blobUrl(d.blobId)} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>{d.blobId}</a></small>
                   <span />
@@ -159,7 +151,7 @@ function LabInner() {
                   <span className={`badge ${d.action === "deny" ? "deny" : ""}`}>{d.action}</span>
                   <small style={{ marginTop: "8rem" }}>{when(d.ts)}</small>
                 </div>
-                <div className="why-txt">{d.reason}<small style={{ marginTop: "6rem" }}>{d.amount} SUI to {short(d.recipient)}{gone ? ", forgotten" : ""}</small></div>
+                <div className="why-txt">{d.reason}<small style={{ marginTop: "6rem" }}>{d.amount} USDC to {short(d.recipient)}{gone ? ", forgotten" : ""}</small></div>
                 <div><span className={`badge ${d.source === "real" ? "real" : ""}`}>{d.source}</span><small style={{ marginTop: "8rem" }}>{d.kind}</small></div>
                 <small>{url ? <a href={url} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>{d.blobId}</a> : d.blobId}</small>
                 {gone ? <span /> : <button className="link-btn" onClick={() => forget(d)} disabled={!!busy || !canWrite}>Forget</button>}
