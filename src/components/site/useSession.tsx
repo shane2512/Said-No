@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { signInMessage } from "@/lib/signin-message";
 import { setAuthToken } from "./api";
 import { stringToHex, type EIP1193Provider } from "viem";
+import { parseEip6963Announcement } from "@/lib/wallet-discovery";
 import { connectArcAccount, connectArcWallet, sendArcUsdc } from "@/lib/arc-wallet";
 import { createArcPublicClient, waitForArcTransactionReceipt } from "@/lib/arc-client";
 import { ARC_MAINNET_CHAIN_ID, ARC_TESTNET_CHAIN_ID, arcTransactionUrl, getArcConfig, type ArcNetwork } from "@/lib/arc-config";
@@ -15,7 +16,8 @@ type SessionValue = {
   network: ArcNetwork;
   signedIn: boolean;
   signIn(): Promise<boolean>;
-  connect(): Promise<boolean>;
+  discoverWallets(): Promise<WalletChoice[]>;
+  connect(walletId?: string): Promise<boolean>;
   disconnect(): void;
   switchNetwork(network: ArcNetwork): Promise<boolean>;
   sendUsdc(recipient: string, displayAmount: string): Promise<{ hash: `0x${string}`; explorerUrl: string }>;
@@ -28,7 +30,17 @@ const SessionContext = createContext<SessionValue | null>(null);
 type WalletProviderWithEvents = EIP1193Provider & {
   on?: (event: string, listener: (...args: unknown[]) => void) => void;
   removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
+  isMetaMask?: boolean;
+  isCoinbaseWallet?: boolean;
+  providers?: WalletProviderWithEvents[];
 };
+
+export type WalletChoice = { id: string; name: string; rdns?: string };
+
+function isWalletProvider(value: unknown): value is WalletProviderWithEvents {
+  return typeof value === "object" && value !== null &&
+    "request" in value && typeof value.request === "function";
+}
 
 function networkForChainId(value: unknown): ArcNetwork | null {
   if (typeof value !== "string" || !/^0x[0-9a-f]+$/i.test(value)) return null;
@@ -46,6 +58,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [network, setNetwork] = useState<ArcNetwork>("testnet");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const walletProviders = useRef(new Map<string, WalletProviderWithEvents>());
 
   // Switching or disconnecting a wallet drops the previous wallet's access.
   useEffect(() => {
@@ -122,12 +135,55 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function connect(): Promise<boolean> {
+  async function discoverWallets(): Promise<WalletChoice[]> {
+    const discovered = new Map<string, { choice: WalletChoice; provider: WalletProviderWithEvents }>();
+    const onAnnouncement = (event: Event) => {
+      const wallet = parseEip6963Announcement((event as CustomEvent<unknown>).detail);
+      if (!wallet) return;
+      discovered.set(wallet.id, {
+        choice: { id: wallet.id, name: wallet.name, rdns: wallet.rdns },
+        provider: wallet.provider as WalletProviderWithEvents,
+      });
+    };
+
+    window.addEventListener("eip6963:announceProvider", onAnnouncement);
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 200));
+    window.removeEventListener("eip6963:announceProvider", onAnnouncement);
+
+    if (discovered.size === 0) {
+      const injected = (window as unknown as { ethereum?: WalletProviderWithEvents }).ethereum;
+      const legacyProviders = injected?.providers?.length ? injected.providers : injected ? [injected] : [];
+      legacyProviders.forEach((provider, index) => {
+        if (!isWalletProvider(provider)) return;
+        const id = `legacy:${index}`;
+        const name = provider.isCoinbaseWallet
+          ? "Coinbase Wallet"
+          : provider.isMetaMask
+            ? "MetaMask"
+            : legacyProviders.length > 1
+              ? `Browser wallet ${index + 1}`
+              : "Browser wallet";
+        discovered.set(id, { choice: { id, name }, provider });
+      });
+    }
+
+    walletProviders.current = new Map(
+      Array.from(discovered, ([id, entry]) => [id, entry.provider]),
+    );
+    return Array.from(discovered.values())
+      .map(({ choice }) => choice)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async function connect(walletId?: string): Promise<boolean> {
     setBusy(true);
     setError("");
     try {
-      const ethereum = (window as unknown as { ethereum?: WalletProviderWithEvents }).ethereum;
-      if (!ethereum) throw new Error("Install an EVM wallet such as MetaMask.");
+      const ethereum = walletId
+        ? walletProviders.current.get(walletId)
+        : (window as unknown as { ethereum?: WalletProviderWithEvents }).ethereum;
+      if (!ethereum) throw new Error(walletId ? "Wallet selection expired. Reopen the wallet picker and try again." : "Install an EVM wallet to continue.");
       const connectedAddress = await connectArcAccount(ethereum);
       setProvider(ethereum);
       setAddress(connectedAddress);
@@ -188,6 +244,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     network,
     signedIn: !!address && signedAs === address,
     signIn,
+    discoverWallets,
     connect,
     disconnect,
     switchNetwork,

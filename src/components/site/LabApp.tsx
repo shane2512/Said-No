@@ -7,6 +7,7 @@ import { useSession } from "./useSession";
 import Link from "next/link";
 import Shell from "./Shell";
 import { PROOF_ROWS } from "@/lib/proof";
+import WalletConnect from "./WalletConnect";
 
 const PRESETS: { label: string; reason: string; recipient: string; amount: number; kind: Decision["kind"]; features: Decision["features"] }[] = [
   { label: "Too large for a stranger", reason: "Too large for someone I have never paid.", recipient: `0x${"ab".repeat(32)}`, amount: 0.5, kind: "soft", features: { novelRecipient: true, amountRatio: 1, hour: 14, interactions: 0 } },
@@ -105,7 +106,7 @@ function LabInner() {
           </p>
           {session.network === "mainnet" && <p className="note warn">Mainnet memories are isolated from Testnet. Real USDC is used for any enabled mainnet sends.</p>}
           <div style={{ display: "flex", gap: "10rem", alignItems: "center", flexWrap: "wrap" }}>
-            {!session.address && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => void session.connect()}>Connect EVM wallet</button>}
+            {!session.address && <WalletConnect style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} />}
             {session.address && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => session.disconnect()}>Disconnect</button>}
           </div>
           {session.address && !session.signedIn && <button className="cta" style={{ marginTop: "14rem" }} onClick={() => session.signIn()} disabled={session.busy}>{session.busy ? "Waiting for your wallet…" : "Sign in to unlock"}</button>}

@@ -40,6 +40,18 @@
 .btn { display: inline-flex; align-items: center; justify-content: center; height: 55rem; padding: 0 26rem; border: 1rem solid var(--line); font-size: 16rem; letter-spacing: .02em; text-transform: uppercase; transition: background .3s, color .3s, border-color .3s; white-space: nowrap; }
 .btn:hover { border-color: var(--text); }
 .btn[disabled], .cta[disabled] { opacity: .45; cursor: not-allowed; }
+.wallet-picker-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24rem; background: rgb(0 0 0 / 72%); }
+.wallet-picker { width: min(440px, 100%); padding: 28rem; border: 1rem solid var(--line); background: var(--bg); color: var(--text); box-shadow: 0 24px 80px rgb(0 0 0 / 48%); }
+.wallet-picker-head { display: flex; justify-content: space-between; align-items: center; gap: 20rem; }
+.wallet-picker-head h2 { margin: 0; font-size: 24rem; font-weight: 400; }
+.wallet-picker > p { margin: 10rem 0 22rem; color: var(--muted); font-size: 15rem; line-height: 23rem; }
+.wallet-picker-options { display: grid; gap: 10rem; }
+.wallet-picker-option { display: flex; justify-content: space-between; align-items: center; gap: 12rem; width: 100%; padding: 15rem 16rem; border: 1rem solid var(--line); background: var(--panel); text-align: left; font-size: 15rem; }
+.wallet-picker-option:hover, .wallet-picker-option:focus-visible { border-color: var(--orange); outline: none; }
+.wallet-picker-option small { color: var(--muted); font-size: 12rem; }
+.wallet-picker-close { display: grid; place-items: center; width: 36rem; height: 36rem; border: 1rem solid var(--line); color: var(--text); font-size: 24rem; line-height: 1; }
+.wallet-picker-close:hover, .wallet-picker-close:focus-visible { border-color: var(--orange); outline: none; }
+.wallet-picker-error { color: var(--orange) !important; }
 button.cta { width: 100%; }
 .acts { display: flex; flex-wrap: wrap; gap: 14rem; align-items: center; margin-top: 28rem; }
 .acts .cta { width: auto; padding: 0 30rem; }

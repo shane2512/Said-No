@@ -6,6 +6,7 @@ import { Corners, Display } from "../landing/Display";
 import { blobUrl, getStatus, LEVELS, postJson, short, waitForBlob, when, type CheckResponse, type Decision, type Status } from "./api";
 import RecordedRun from "./RecordedRun";
 import Shell from "./Shell";
+import WalletConnect from "./WalletConnect";
 
 const SCENARIOS = [
   { label: "A new recipient", sub: "0.5 USDC, right now", recipient: `0x${"ab".repeat(32)}`, amount: 0.5, hour: undefined },
@@ -233,7 +234,7 @@ function CheckInner() {
           <div className="stat-r"><span>Your memory</span><span>{session.signedIn ? "Unlocked" : "Locked"}</span></div>
           {session.error && <p className="note warn" role="alert">{session.error}</p>}
           <div style={{ marginTop: "12rem", display: "flex", gap: "10rem", alignItems: "center", flexWrap: "wrap" }}>
-            {!sender && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => void session.connect()}>Connect EVM wallet</button>}
+            {!sender && <WalletConnect style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} />}
             {sender && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => { session.disconnect(); setRes(null); }}>Disconnect</button>}
           </div>
         </div>
@@ -334,7 +335,7 @@ function CheckInner() {
                         <option value="hard">Hard: never send to this address</option>
                       </select>
                     </label>
-                    {!sender && <p className="note">Saving needs your wallet, because memories are kept per wallet. <button className="link-btn" type="button" onClick={() => void session.connect()}>Connect EVM wallet</button></p>}
+                    {!sender && <p className="note">Saving needs your wallet, because memories are kept per wallet. <WalletConnect className="link-btn" /></p>}
                     <div className="acts">
                       <button className="cta" type="submit" disabled={save.state === "saving"}>Save my refusal</button>
                       <button className="btn" type="button" onClick={() => setDenying(false)}>Cancel</button>
