@@ -189,6 +189,9 @@ previous implementation are retained in [`docs/archive/`](docs/archive/).
 **Prerequisites:** Node.js 20 or later, pnpm, an EVM wallet, and a Morse signer
 and publication if you want to use live Walrus memory.
 
+For AI agents setting up or testing the project locally, see
+[AGENTS.md](AGENTS.md).
+
 ```bash
 git clone https://github.com/shane2512/Said-No.git
 cd Said-No
