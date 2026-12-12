@@ -56,4 +56,8 @@ export function sessionSecret(env: Record<string, string | undefined> = process.
   return "dev-only-secret";
 }
 
-export const requestOwner = (req: Request) => ownerFromRequest(req, { secret: sessionSecret(), now: Date.now });
+export const requestOwner = (req: Request) => {
+  const authorization = req.headers.get("authorization");
+  if (!authorization?.startsWith("Bearer ") || !authorization.slice(7)) return undefined;
+  return ownerFromRequest(req, { secret: sessionSecret(), now: Date.now });
+};

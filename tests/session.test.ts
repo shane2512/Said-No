@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { issueToken, ownerFromRequest, signInMessage, verifySignIn } from "@/lib/session";
+import { issueToken, ownerFromRequest, requestOwner, signInMessage, verifySignIn } from "@/lib/session";
 
 const secret = "test-secret";
 const now = 1_800_000_000_000;
@@ -38,5 +38,16 @@ describe("wallet sessions", () => {
     expect(ownerFromRequest(req(good + "x"), { secret, now: () => now })).toBeUndefined();
     expect(ownerFromRequest(req(good), { secret: "other", now: () => now })).toBeUndefined();
     expect(ownerFromRequest(new Request("http://x"), { secret, now: () => now })).toBeUndefined();
+  });
+
+  it("allows anonymous requests when production has no session secret", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SESSION_SECRET", "");
+    vi.stubEnv("MORSE_PRIVATE_KEY", "");
+    try {
+      expect(requestOwner(new Request("http://x"))).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
