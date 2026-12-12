@@ -1,142 +1,209 @@
+<div align="center">
+
+<img src="brand/logo-mark.svg" alt="Said-No mark" width="96" height="96">
+
 # Said-No
 
-Said-No is a personal consent firewall for USDC transfers on **Arc Testnet**,
-with separately gated **Arc Mainnet** support.
-Before an ERC-20 USDC transfer is signed, the app evaluates the recipient,
-amount, timing, history, and the user's previous decisions. Refusals are stored
-through **Morse** on Walrus; approvals are signed and broadcast by the user's
-EVM wallet.
+**A personal consent firewall for Arc USDC. It checks a proposed transfer against your context and previous decisions, then lets your EVM wallet sign only after you review the result.**
 
-This is a dual-chain application:
+[Live demo](https://said-no.live) · [Memory Lab](https://said-no.live/lab) · [Docs](https://said-no.live/docs) · [Blog post](docs/blog-post.md)
 
-- **Arc Testnet (chain 5042002)** is the payment chain.
-- **Morse/Walrus** stores decision memories through a separate server-side Morse signer.
-- The browser wallet never gives its Arc private key to the server.
+![Tests](https://img.shields.io/badge/tests-154%20passing-2ea44f) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6) ![Network](https://img.shields.io/badge/Arc-Testnet%20%2B%20gated%20Mainnet-4DA2FF) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-## Product visuals
+</div>
 
-The diagrams use the original Said-No brand layout and 2x render quality. Arc
-handles USDC execution; Sui infrastructure is used only by the separate
-Morse/Walrus memory path.
+<p align="center"><img src="brand/png/poster-16x9.png" alt="Said-No: remember what you refused" width="900"></p>
 
-![Said-No product poster: Arc USDC consent checkpoint with separate Morse/Walrus decision memory](brand/png/poster-16x9.png)
+Said-No checks **Arc USDC transfers** and stores decision memories through
+**Morse and Walrus**. Arc is the payment network; Sui infrastructure is used
+only by the separate memory path.
 
-![Said-No user flow: connect an EVM wallet, review transfer context, then deny or approve](brand/png/user-flow.png)
+---
 
-![Said-No technology stack: Arc payment path and separate Morse/Walrus memory path](brand/png/tech-stack.png)
+## Contents
 
-## Official links
+- [The problem](#the-problem)
+- [The solution](#the-solution)
+- [Features](#features)
+- [How it works](#how-it-works)
+- [User flow](#user-flow)
+- [Architecture](#architecture)
+- [Tech stack](#tech-stack)
+- [Walrus Memory writes on mainnet](#walrus-memory-writes-on-mainnet)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [API](#api)
+- [Project structure](#project-structure)
+- [Testing](#testing)
+- [Security and privacy](#security-and-privacy)
+- [Honest limits](#honest-limits)
+- [Roadmap](#roadmap)
+- [License and acknowledgements](#license-and-acknowledgements)
 
-- [Arc Testnet RPC](https://rpc.testnet.arc.io)
-- [Arc Testnet Explorer](https://explorer.testnet.arc.io)
-- [Arc Testnet Faucet](https://faucet.circle.com)
-- [USDC contract/interface](https://explorer.testnet.arc.io/address/0x3600000000000000000000000000000000000000)
-- [Morse SDK quick start](https://docs.morsecms.xyz/quick-start-sdk.html)
-- [Morse CLI quick start](https://docs.morsecms.xyz/quick-start-cli.html)
+---
 
-Arc native gas uses USDC, but the ERC-20 USDC interface at
-`0x3600000000000000000000000000000000000000` uses **6 decimals**. Native gas
-precision and ERC-20 amount precision are never mixed. Amount parsing uses
-integer arithmetic only.
+## The problem
 
-## Run locally
+Wallets remember what you **approved**: contracts you allowed and addresses you
+paid. They rarely remember what you **refused**, even though those refusals
+often capture your judgment.
+
+On-chain transfers are irreversible, and mistakes can repeat: a large amount
+to a new recipient, a rushed transfer, or an address copied from a conversation
+that felt wrong. Generic warnings do not know what *you* have already decided.
+
+## The solution
+
+Said-No is a consent checkpoint for Arc USDC transfers that brings your own
+past decisions back into view.
+
+1. **You say no, and say why.** Deny a proposed transfer and record your reason.
+2. **It recognises the pattern.** Said-No compares the recipient, amount, time
+   and transfer history with your previous decisions.
+3. **It answers in your words.** A matching memory and an explainable verdict
+   add context before you sign.
+4. **You stay in control.** Review the result, deny the transfer, or approve it
+   explicitly with your EVM wallet.
+
+Arc supplies the payment facts. Morse and Walrus are used separately to store
+and recall your decision memories.
+
+## Features
+
+| | |
+|---|---|
+| **Your reasons, recalled** | Decision memories are associated with your application wallet and can be recalled during a later check. |
+| **Four friction levels** | `normal` → `reminder` → `reflection` → `hold`, chosen by a deterministic score. |
+| **Counterfactual proof** | Each verdict shows how the result changes without the matching memory. |
+| **Arc transfer facts** | Read USDC balance and transfer history, validate the token, and simulate a proposed transfer. |
+| **Your own wallet** | Connect an EVM wallet. The server never receives its Arc spending key. |
+| **Per-wallet memory** | Sign a message to unlock the memories in your own application-wallet namespace. |
+| **Forget or override** | Review, delete or override decisions while remaining in control. |
+| **Fails closed** | Missing chain facts or memory do not produce a quiet `normal` verdict. |
+| **Memory Lab** | Inspect, add and forget decisions at `/lab`. |
+| **Testnet and gated Mainnet** | Arc Mainnet uses real USDC and stays disabled unless separately enabled. |
+
+## How it works
+
+No model sits in the verdict loop. Each remembered decision is compared to the
+proposed transfer using deterministic signals:
+
+| Signal | Weight |
+|---|---|
+| Same recipient | 0.35 |
+| Similar amount | 0.30 |
+| Similar hour of day | 0.20 |
+| Similar prior-interaction history | 0.15 |
+
+The best match picks the level:
+
+| Similarity | Level |
+|---|---|
+| below 0.40 | `normal` |
+| 0.40 to 0.69 | `reminder` |
+| 0.70 to 0.84 | `reflection` |
+| a "never this address" memory, or two matching refusals at 0.85 or higher | `hold` |
+
+Approvals count as evidence too: approving a kind of transfer more often than
+you refused it reduces friction. The same inputs produce the same verdict.
+
+Amounts are handled as integer USDC units using the token's **6 decimals**.
+Arc's native gas precision is separate and is never used for ERC-20 amount
+parsing.
+
+## User flow
+
+<p align="center"><img src="brand/png/user-flow.png" alt="User flow: connect, sign in, enter a transfer, gather evidence, review the verdict, deny or approve" width="900"></p>
+
+1. **Connect** your EVM wallet.
+2. **Sign in** with a message. It moves no funds; it unlocks your memories.
+3. **Enter a transfer.** Choose Arc Testnet or Arc Mainnet, then enter a
+   recipient and USDC amount. Nothing is sent yet.
+4. **Gather evidence.** Arc provides transfer facts; Morse/Walrus recalls your
+   past decisions.
+5. **Review the verdict** and its reasoning and counterfactual.
+6. **Deny** and optionally save why, or **approve** and let your wallet sign
+   the transfer.
+
+The next similar check can recall what you saved.
+
+## Architecture
+
+```
+                         ┌──────────────────────────────┐
+  Browser                │  Next.js 15 (App Router)     │
+  ┌──────────────┐       │                              │
+  │ EVM wallet   │ sign  │  /api/session   sign-in      │
+  │ (your keys)  │◄─────►│  /api/check     verdict      │
+  └──────┬───────┘       │  /api/decide    save memory  │
+         │ approve       │  /api/build     send gate    │
+         │               │  /api/broadcast receipt     │
+         │               └───────┬──────────────┬───────┘
+         │                       │              │
+         │                 ┌─────▼─────┐   ┌────▼────────────┐
+         │                 │ Arc RPC   │   │ Morse / Walrus  │
+         │                 │ USDC      │   │ decision memory│
+         │                 │ history   │   │ wallet namespace│
+         │                 │ simulate  │   │ encrypted data  │
+         │                 └───────────┘   └─────────────────┘
+         │
+         └── engine: transfer facts + memories → verdict + counterfactual
+```
+
+- The **engine** is deterministic TypeScript, so its verdicts are reproducible
+  and tested.
+- The **server never holds the Arc spending key.** Your connected EVM wallet
+  signs the transfer.
+- **Memory is wallet-bound** at the application layer; a request cannot read
+  another wallet's memories.
+- Sui gRPC, SUI gas and WAL storage belong to the separate Morse/Walrus memory
+  infrastructure, not to Arc USDC execution.
+
+## Tech stack
+
+<p align="center"><img src="brand/png/tech-stack.png" alt="Tech stack: Arc, viem, Morse, Walrus, Next.js, React, TypeScript, GSAP, three.js, Vitest, Zod, Node.js, pnpm, Vercel, GitHub" width="900"></p>
+
+| Layer | Technology |
+|---|---|
+| Payment and chain facts | **Arc** Testnet/Mainnet, USDC, viem |
+| Memory | **Morse SDK** and Walrus; server-side Sui gRPC signer |
+| Wallet | EVM wallet connected through viem |
+| App | Next.js 15, React 19, TypeScript |
+| Validation | Zod |
+| Front-end motion | GSAP + ScrollTrigger, Lenis, three.js |
+| Tests | Vitest |
+| Tooling and hosting | pnpm, Node.js, Vercel, GitHub |
+
+## Walrus Memory writes on mainnet
+
+Arc Mainnet sending and Morse Mainnet memory writes use separate credentials
+and independent opt-in gates. Mainnet memories use their own Morse publication
+and encryption key; they never fall back to Testnet memories.
+
+No current Arc Mainnet transfer, Morse Mainnet publication or memory receipt is
+claimed here without verified evidence. Historical Sui/Tatum records from the
+previous implementation are retained in [`docs/archive/`](docs/archive/).
+
+## Getting started
+
+**Prerequisites:** Node.js 20 or later, pnpm, an EVM wallet, and a Morse signer
+and publication if you want to use live Walrus memory.
 
 ```bash
+git clone https://github.com/shane2512/Said-No.git
+cd Said-No
 pnpm install
-cp .env.example .env
-pnpm dev
+cp .env.example .env     # fill in only the integrations you need
+pnpm dev                 # http://localhost:3000
 ```
 
-To keep the app local and avoid live Morse writes:
-
-```bash
-MEMORY_BACKEND=local pnpm dev
-```
-
-Or use the existing local development script:
+**No keys yet?** Run it against an in-memory backend so nothing touches Walrus:
 
 ```bash
 node scripts/dev-local.mjs
 ```
 
-## Configuration
-
-Copy `.env.example` and fill only the integrations you need. Empty values and
-feature gates keep live writes and Arc execution disabled.
-
-```text
-ARC_RPC_URL=https://rpc.testnet.arc.io
-ARC_CHAIN_ID=5042002
-ARC_USDC_ADDRESS=0x3600000000000000000000000000000000000000
-ARC_EXPLORER_URL=https://explorer.testnet.arc.io
-ALLOW_ARC_EXECUTE=false
-ARC_MAINNET_RPC_URL=https://rpc.mainnet.arc.io
-ARC_MAINNET_CHAIN_ID=5042
-ARC_MAINNET_EXPLORER_URL=https://explorer.arc.io
-ALLOW_ARC_MAINNET_EXECUTE=false
-ALLOW_MAINNET_WRITES=false
-
-MORSE_NETWORK=testnet
-MORSE_PRIVATE_KEY=
-MORSE_PUBLICATION_ID=
-MORSE_PUBLISHER_CAP_ID=
-MORSE_COLLECTION_NAME=decisions
-MORSE_ENABLED=false
-MORSE_MAINNET_PRIVATE_KEY=
-MORSE_MAINNET_PUBLICATION_ID=
-MORSE_MAINNET_PUBLISHER_CAP_ID=
-MORSE_MAINNET_COLLECTION_NAME=decisions
-MORSE_MAINNET_ENABLED=false
-MORSE_TIMEOUT_MS=60000
-```
-
-The app's network selector is shared across Check and Memory Lab. Mainnet uses
-real USDC; its sending and memory-write gates are separate and default off.
-Mainnet memories also require their own Morse publication and server-only
-credentials. They never fall back to Testnet memories. Never add a
-`NEXT_PUBLIC_` prefix to a Morse key, commit it, log it, or return it in an API
-response.
-
-New Morse decision payloads are encrypted with AES-256-GCM before upload, using
-separate server-only keys for Testnet and Mainnet. Back up these keys securely:
-losing a key makes its memories unreadable. Previously published plaintext
-payloads remain public, and app-level deletion does not guarantee their removal.
-Set `MORSE_ENCRYPTION_KEY` and `MORSE_MAINNET_ENCRYPTION_KEY` to independent
-random 32-byte base64url values before enabling the corresponding Morse backend.
-The server decrypts records for signed-in memory reads; this is encryption from
-public readers, not end-to-end encryption from the server operator.
-
-## Morse publication setup
-
-1. Fund a dedicated Morse signer with the required SUI gas token and WAL storage token on the chosen Morse network.
-2. Set the Testnet `MORSE_PRIVATE_KEY`, or for Mainnet set `MORSE_MAINNET_PRIVATE_KEY`; select the matching `MORSE_NETWORK`.
-3. Run `pnpm morse:setup`.
-4. Copy the printed network-prefixed publication and publisher-cap IDs into `.env`.
-5. Enable only the matching memory backend (`MORSE_ENABLED` or `MORSE_MAINNET_ENABLED`). Mainnet writes additionally require `ALLOW_MAINNET_WRITES=true`.
-
-The setup script creates a publication and collection when publication IDs are
-missing. Existing publications are checked for the configured collection.
-Morse/Walrus testnet data can reset.
-
-## Consent flow
-
-1. Connect an EVM wallet.
-2. Select Arc Testnet or Arc Mainnet. Mainnet uses real USDC and remains gated unless explicitly enabled.
-3. Enter an EVM recipient and decimal USDC amount.
-4. Read Arc facts and recall Morse memories for the application wallet.
-5. See a deterministic verdict and counterfactual.
-6. Deny with a reason, storing the decision through Morse/Walrus.
-7. Approve explicitly and let the EVM wallet sign the USDC transfer.
-8. Poll and display the Arc transaction receipt and explorer URL.
-
-## Memory isolation
-
-Morse entries include an application wallet address. Application-level
-authorization requires that address match the signed-in wallet namespace.
-The repository rejects reads or writes for another wallet, and the live
-Morse signer remains project-controlled rather than wallet-controlled.
-
-## Test and build
+Other commands:
 
 ```bash
 pnpm test
@@ -144,22 +211,132 @@ pnpm typecheck
 pnpm build
 ```
 
-Tests cover exact USDC parsing, EVM addresses, Arc chain/token guards,
-deterministic verdicts, Morse payload validation, per-wallet isolation,
-idempotency, timeout/failure behavior, wallet sessions, rate limits, and
-privacy.
+## Configuration
 
-## Live verification
+| Variable | Required | Purpose |
+|---|---|---|
+| `ARC_RPC_URL` | no | Arc Testnet RPC. Defaults to the public endpoint. |
+| `ARC_CHAIN_ID` | no | Must be `5042002` for Arc Testnet. |
+| `ARC_USDC_ADDRESS` | no | Arc USDC interface; uses 6 decimals. |
+| `ALLOW_ARC_EXECUTE` | no | Enables Arc Testnet sending. Defaults off. |
+| `ARC_MAINNET_RPC_URL` | no | Arc Mainnet RPC. |
+| `ARC_MAINNET_CHAIN_ID` | no | Must be `5042` for Arc Mainnet. |
+| `ALLOW_ARC_MAINNET_EXECUTE` | no | Enables real-asset Mainnet sending. Defaults off. |
+| `ALLOW_WRITES` | no | Enables production decision writes. Defaults off. |
+| `ALLOW_MAINNET_WRITES` | no | Separately enables Mainnet memory writes. Defaults off. |
+| `MORSE_NETWORK` | no | Morse network selection: `testnet` or `mainnet`. |
+| `MORSE_PRIVATE_KEY` | for Testnet writes | Server-only Testnet Morse signer key. |
+| `MORSE_PUBLICATION_ID` | for Testnet writes | Testnet Morse publication. |
+| `MORSE_PUBLISHER_CAP_ID` | for Testnet writes | Testnet publication capability. |
+| `MORSE_ENABLED` | no | Enables the Testnet Morse backend. Defaults off. |
+| `MORSE_ENCRYPTION_KEY` | for Testnet writes | Independent 32-byte base64url encryption key. |
+| `MORSE_MAINNET_PRIVATE_KEY` | for Mainnet writes | Separate server-only Mainnet Morse signer key. |
+| `MORSE_MAINNET_PUBLICATION_ID` | for Mainnet writes | Mainnet Morse publication. |
+| `MORSE_MAINNET_PUBLISHER_CAP_ID` | for Mainnet writes | Mainnet publication capability. |
+| `MORSE_MAINNET_ENABLED` | no | Enables the Mainnet Morse backend. Defaults off. |
+| `MORSE_MAINNET_ENCRYPTION_KEY` | for Mainnet writes | Separate 32-byte base64url encryption key. |
+| `MORSE_TIMEOUT_MS` | no | Morse operation timeout. Defaults to `60000`. |
+| `SESSION_SECRET` | production | HMAC secret for wallet sessions. |
+| `MEMORY_BACKEND` | no | `local` keeps decisions in process instead of Walrus. |
 
-Live integration should be performed only with a faucet-funded disposable
-Arc wallet and a funded separate Morse signer (SUI for gas, WAL for storage).
+Copy `.env.example` and fill only the integrations you need. Never prefix a
+Morse key or encryption key with `NEXT_PUBLIC_`, commit it, log it or return it
+in an API response. Never reuse the Testnet encryption key for Mainnet.
 
-1. Get Arc Testnet USDC from the [Circle faucet](https://faucet.circle.com).
-2. Fund the Morse signer with SUI and WAL.
-3. Create/configure the Morse publication and collection.
-4. Deny a test transfer and read the Morse entry/Walrus blob.
-5. Approve a very small USDC transfer to a disposable recipient.
-6. Verify the transaction hash on the official Arc explorer.
+## API
 
-No live hash, entry ID, blob ID, or deployment URL is claimed without
-credentials and verified public evidence.
+| Route | Purpose | Auth |
+|---|---|---|
+| `POST /api/session` | Trade a signed EVM sign-in message for a short-lived token | Wallet signature |
+| `POST /api/check` | Transfer facts, verdict, matching memories and counterfactual | Optional token |
+| `POST /api/decide` | Save a decision to the wallet's memory | Token |
+| `GET /api/jobs/:id` | Memory receipt once a save lands; pending while it is processing | Token |
+| `GET /api/memories` | Read the signed-in wallet's own decisions | Token |
+| `POST /api/build` | Re-check the transfer and enforce the send gate | None (gated server-side) |
+| `POST /api/broadcast` | Check the receipt for a hash produced by the connected Arc wallet | None (gated server-side) |
+| `GET /api/status` | Report enabled network and integration status without secrets | None |
+
+Routes are rate-limited. Full product details are at [`/docs`](https://said-no.live/docs).
+
+## Project structure
+
+```
+src/
+  lib/            engine, Arc/USDC, Morse memory, sessions, runtime, rate limit
+  app/api/        route handlers (check, decide, build, broadcast, session, ...)
+  app/            pages: landing, /app, /lab, /docs
+  components/     landing (GSAP + three.js) and site (check, lab, docs, wallet)
+tests/            Vitest, one file per module
+scripts/          local development, Morse setup, brand build
+fixtures/         recorded end-to-end examples
+docs/             current handoff, implementation notes, blog post, archive
+brand/            logos, posters, user flow, tech stack and brand board
+```
+
+## Testing
+
+154 tests cover:
+
+- exact USDC parsing, EVM addresses and Arc chain/token guards
+- deterministic verdicts and counterfactuals
+- Morse payload validation, encryption, per-wallet isolation and idempotency
+- wallet sessions, send/write gates, rate limits and privacy
+- timeout and failure behavior for external integrations
+
+Run the checks with:
+
+```bash
+pnpm test
+pnpm typecheck
+pnpm build
+```
+
+## Security and privacy
+
+- **No server-held spending key.** Your EVM wallet signs the Arc transfer.
+- **Network gates are separate.** Arc Mainnet execution and Morse Mainnet
+  writes default off and require explicit configuration.
+- **Memory is encrypted before upload.** Testnet and Mainnet use separate
+  AES-256-GCM keys. Back them up securely; losing a key makes those memories
+  unreadable.
+- **Not end-to-end encryption.** The server decrypts memories for authorized
+  reads. Previously published plaintext records remain public, and app-level
+  deletion does not guarantee their removal.
+- **Fails closed.** Missing chain facts or memory do not produce a quiet
+  `normal` verdict.
+- **Sign-in tokens** are HMAC-signed, expire and are bound to one wallet.
+- **Rate limiting** applies to API routes.
+- **Secrets** stay server-side and are never printed by setup scripts.
+
+## Honest limits
+
+- Arc Mainnet uses real USDC. Keep sending disabled until you have deliberately
+  configured and tested the required gates with a disposable wallet.
+- No live Arc transaction or Morse receipt is claimed for the current port
+  without independently verified evidence.
+- Morse/Walrus testnet data can reset. Mainnet memories use a separate
+  publication and do not inherit Testnet records.
+- Said-No adds context and friction. It cannot stop a determined user and is
+  not financial advice.
+- App-level memory deletion does not guarantee removal of data already
+  published to Walrus.
+
+## Roadmap
+
+Ideas, not promises:
+
+- Verify an end-to-end Arc Mainnet transfer and encrypted Morse receipt with
+  disposable credentials.
+- Add safe export and import for a wallet's decision memories.
+- Improve memory key rotation and migration guidance.
+
+## License and acknowledgements
+
+MIT. See [LICENSE](LICENSE).
+
+Logos, posters and the brand board are in [`brand/`](brand/). Third-party logos
+are trademarks of their owners and are shown only to identify the technologies
+used.
+
+Thanks to the Arc, Morse and Walrus teams and to Mysten Labs for the
+infrastructure and SDKs used by this project.
