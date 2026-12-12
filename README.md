@@ -337,6 +337,8 @@ Ideas, not promises:
 
 MIT. See [LICENSE](LICENSE).
 
+For contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 Logos, posters and the brand board are in [`brand/`](brand/). Third-party logos
 are trademarks of their owners and are shown only to identify the technologies
 used.
