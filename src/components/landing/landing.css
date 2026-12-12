@@ -307,9 +307,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 /* real sponsor logos */
 .lg { display: block; width: auto; }
+.lg[alt="Arc"] { border-radius: 4rem; }
 .rail a .lg { max-width: 34rem; max-height: 22rem; }
 .strip-i .lg { height: 40rem; max-width: 220rem; }
 .strip-i:hover .lg { filter: brightness(0); }
+.strip-i:hover .lg[alt="Arc"] { filter: none; }
 .scard-n .lg { height: 30rem; max-width: 190rem; margin-top: -2rem; }
 .scard-sub { font-size: 20rem; font-weight: 600; margin-left: -4rem; }
 .foot-links .lg { display: inline-block; height: 16rem; vertical-align: -3rem; }

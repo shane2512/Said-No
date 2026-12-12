@@ -6,7 +6,7 @@ import {
   type PublicClient,
   type TransactionReceipt,
 } from "viem";
-import { arcTestnet, getArcConfig, normalizeArcAddress, type ArcConfig } from "./arc-config";
+import { arcChain, getArcConfig, normalizeArcAddress, type ArcConfig } from "./arc-config";
 import { formatUsdcAmount } from "./arc-amount";
 
 const usdcAbi = parseAbi([
@@ -29,7 +29,7 @@ export async function assertArcPublicNetwork(
 
 export function createArcPublicClient(config: ArcConfig = getArcConfig()): ArcPublicClient {
   return createPublicClient({
-    chain: arcTestnet,
+    chain: arcChain(config.network),
     transport: http(config.rpcUrl),
   });
 }

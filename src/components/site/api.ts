@@ -1,9 +1,11 @@
 import type { Decision, Features, Level, Verdict } from "@/lib/types";
 import type { Weights } from "@/lib/engine";
 import type { ChainFacts, RequestLogEntry } from "@/lib/chain-types";
+import type { ArcNetwork } from "@/lib/arc-config";
 
 export type Status = {
-  network: "testnet" | "mainnet";
+  network: ArcNetwork;
+  chainId: number;
   memory: "walrus" | "local";
   executeOn: boolean;
   writesOn: boolean;
@@ -11,7 +13,7 @@ export type Status = {
 };
 
 export type CheckResponse = {
-  network: string;
+  network: ArcNetwork;
   memory: "walrus" | "local";
   sender: string;
   verdict: Verdict;
@@ -40,8 +42,8 @@ export const blobUrl = (id?: string) =>
 export const when = (ts: number) =>
   new Date(ts * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-export async function getStatus(): Promise<Status | null> {
-  const r = await fetch("/api/status").catch(() => null);
+export async function getStatus(network: ArcNetwork = "testnet"): Promise<Status | null> {
+  const r = await fetch(`/api/status?network=${network}`).catch(() => null);
   return r?.ok ? r.json() : null;
 }
 
@@ -56,9 +58,9 @@ export async function postJson(url: string, body: unknown) {
 }
 
 /** Writes take about 25 s on the relayer. Resolves with the blob id, or null if it never lands. */
-export async function waitForBlob(jobId: string, tries = 8): Promise<string | null> {
+export async function waitForBlob(jobId: string, network: ArcNetwork = "testnet", tries = 8): Promise<string | null> {
   for (let i = 0; i < tries; i++) {
-    const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { headers: authHeaders() }).catch(() => null);
+    const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}?network=${network}`, { headers: authHeaders() }).catch(() => null);
     if (res?.status === 200) return (await res.json()).blobId as string;
     await new Promise((r) => setTimeout(r, 2500));
   }

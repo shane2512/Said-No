@@ -12,7 +12,7 @@ export const NAV = [
   { href: "#log", label: "Build log", id: "log" },
 ];
 
-export const LOGOS: Record<string, string> = { Morse: "/logos/walrus.svg", Arc: "/logos/tatum.svg", Walrus: "/logos/walrus.svg" };
+export const LOGOS: Record<string, string> = { Morse: "/logos/morse.svg", Arc: "/logos/arc.jpg", Walrus: "/logos/walrus.svg" };
 export const BUILT_ON = ["Arc", "Morse", "Walrus"];
 
 export const SCOPE = ["Transfers", "New recipients", "Large amounts", "Late-night sends"];
@@ -68,13 +68,13 @@ export const PROOF = [
     ],
   },
   {
-    tag: "Status",
-    name: "Hackathon run",
+    tag: "Networks",
+    name: "Current integration",
     stats: [
-      ["10+", "Mainnet memories due"],
-      ["10 Nov", "Submission"],
-      ["Track 3", "Consumer Finance"],
-      ["Track", "Best Walrus Memory"],
+      ["Arc", "USDC payment chain"],
+      ["Morse", "Decision receipts"],
+      ["Walrus", "Memory storage"],
+      ["EVM", "Browser wallet"],
     ],
   },
 ];

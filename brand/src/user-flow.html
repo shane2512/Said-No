@@ -27,25 +27,25 @@ html,body{width:1920px;height:1080px;background:#0e0e0e;color:#f0f0ee;font-famil
 <div class="abs label" style="right:96px;top:90px">Said-No · User flow</div>
 
 <div class="abs" style="left:96px;top:190px;width:1728px;display:flex;align-items:stretch;justify-content:space-between">
-  <div class="st"><div class="n">01</div><div class="t">Connect</div><div class="b">Your own Sui wallet, on testnet or mainnet. The server holds no spending key.</div></div><div class="ar"><svg width="54" height="24" viewBox="0 0 54 24"><line x1="0" y1="12" x2="46" y2="12" stroke="#8d8d8d" stroke-width="2"/><polyline points="38,4 48,12 38,20" fill="none" stroke="#8d8d8d" stroke-width="2"/></svg></div>
-  <div class="st"><div class="n">02</div><div class="t">Sign in</div><div class="b">Sign a message once. It moves no funds. It unlocks your memories only.</div></div><div class="ar"><svg width="54" height="24" viewBox="0 0 54 24"><line x1="0" y1="12" x2="46" y2="12" stroke="#8d8d8d" stroke-width="2"/><polyline points="38,4 48,12 38,20" fill="none" stroke="#8d8d8d" stroke-width="2"/></svg></div>
-  <div class="st"><div class="n">03</div><div class="t">Enter a send</div><div class="b">Recipient and amount. Nothing is sent yet.</div></div><div class="ar"><svg width="54" height="24" viewBox="0 0 54 24"><line x1="0" y1="12" x2="46" y2="12" stroke="#8d8d8d" stroke-width="2"/><polyline points="38,4 48,12 38,20" fill="none" stroke="#8d8d8d" stroke-width="2"/></svg></div>
-  <div class="st hi"><div class="n">04</div><div class="t">Gather evidence</div><div class="b"><b>Tatum gRPC</b>: balance, your history, dry run.<br><b>Walrus Memory</b>: your past refusals, recalled.</div></div>
+  <div class="st"><div class="n">01</div><div class="t">Connect</div><div class="b">Connect an EVM wallet. Arc is the payment network; the server never receives its key.</div></div><div class="ar"><svg width="54" height="24" viewBox="0 0 54 24"><line x1="0" y1="12" x2="46" y2="12" stroke="#8d8d8d" stroke-width="2"/><polyline points="38,4 48,12 38,20" fill="none" stroke="#8d8d8d" stroke-width="2"/></svg></div>
+  <div class="st"><div class="n">02</div><div class="t">Sign in</div><div class="b">Sign a message once. It moves no funds and unlocks your wallet's memories only.</div></div><div class="ar"><svg width="54" height="24" viewBox="0 0 54 24"><line x1="0" y1="12" x2="46" y2="12" stroke="#8d8d8d" stroke-width="2"/><polyline points="38,4 48,12 38,20" fill="none" stroke="#8d8d8d" stroke-width="2"/></svg></div>
+  <div class="st"><div class="n">03</div><div class="t">Enter a send</div><div class="b">Enter an Arc USDC recipient and exact amount. Nothing is sent yet.</div></div><div class="ar"><svg width="54" height="24" viewBox="0 0 54 24"><line x1="0" y1="12" x2="46" y2="12" stroke="#8d8d8d" stroke-width="2"/><polyline points="38,4 48,12 38,20" fill="none" stroke="#8d8d8d" stroke-width="2"/></svg></div>
+  <div class="st hi"><div class="n">04</div><div class="t">Gather evidence</div><div class="b"><b>Arc</b>: transfer facts and a dry run.<br><b>Morse / Walrus</b>: your own saved decision memories.</div></div>
 </div>
 
 <div class="abs" style="left:96px;top:470px;width:1728px;display:flex;align-items:stretch;justify-content:space-between">
   <div class="st wide"><div class="n">05</div><div class="t">The engine decides</div>
     <div class="ladder"><span>NORMAL</span><span>REMINDER</span><span class="hl">REFLECTION</span><span>HOLD</span></div>
-    <div class="b">Fixed weights: recipient .35, amount .30, hour .20, history .15. If Tatum or Memory fails, the answer is at least Reflection. Your own reason is quoted back, with the counterfactual.</div>
-    <div class="b" style="margin-top:22px;padding-top:20px;border-top:1px solid #414144"><b>Hold</b> needs a "never this address" memory, or two matching refusals at 0.85 or higher. Approvals count too: approve more than you refused, and the friction drops.</div></div>
+    <div class="b">A deterministic, explainable check combines transfer facts with your past decisions. Review the verdict and counterfactual before choosing.</div>
+    <div class="b" style="margin-top:22px;padding-top:20px;border-top:1px solid #414144"><b>Every result is explainable.</b> See the contributing facts, then decide for yourself.</div></div>
   <div style="width:70px"></div>
   <div style="display:flex;flex-direction:column;gap:22px;flex:1">
-    <div class="st br"><div class="n">06A · Deny</div><div class="t">Say why</div><div class="b">Type your reason. It is saved to Walrus Memory in about 25 seconds, and the blob ID is your receipt.</div></div>
-    <div class="st br"><div class="n">06B · Proceed</div><div class="t">Wallet signs, Tatum broadcasts</div><div class="b">Server builds the transfer, <b>your wallet signs it</b>, Tatum sends it. Your approval is remembered too.</div></div>
+    <div class="st br"><div class="n">06A · Deny</div><div class="t">Say why</div><div class="b">Type your reason. The decision is saved as a wallet-bound memory through Morse and Walrus.</div></div>
+    <div class="st br"><div class="n">06B · Approve</div><div class="t">Your wallet signs</div><div class="b"><b>Your EVM wallet signs the Arc USDC transfer.</b> The server never holds its spending key.</div></div>
   </div>
 </div>
 
 <div class="abs" style="left:96px;right:96px;bottom:60px;border:1px dashed #ff7120;padding:22px 28px;display:flex;justify-content:space-between;align-items:center">
-  <div style="font-size:24px"><span class="o">↺</span> The next time a similar send comes up, step 04 recalls what you saved in step 06.</div>
-  <div class="muted" style="font-size:16px;letter-spacing:.1em">FORGET OR OVERRIDE ANY MEMORY, ANY TIME</div>
+  <div style="font-size:24px"><span class="o">↺</span> The next similar send can recall what you saved before you sign.</div>
+  <div class="muted" style="font-size:16px;letter-spacing:.1em">WALLET-BOUND MEMORIES · FORGET OR OVERRIDE ANY TIME</div>
 </div></body></html>

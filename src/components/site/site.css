@@ -1,7 +1,13 @@
 /* Inner pages. Built from the landing tokens: hairline grid, panels, chamfers, corner ticks. */
 .inner { padding-top: 108rem; min-height: 100vh; display: flex; flex-direction: column; }
 .inner > main { flex: 1; }
-.inner .logo { margin-right: 200rem; }
+.inner .logo { margin-right: auto; }
+.inner .links { margin-left: auto; gap: 34rem; }
+.inner .nav .cta { margin-left: 26rem; }
+.network-picker { display: flex; align-items: center; gap: 8rem; margin-left: 36rem; font-size: 13rem; color: var(--muted); white-space: nowrap; }
+.network-picker select { max-width: 190rem; background: var(--panel); border: 1rem solid var(--line); color: var(--text); font: inherit; font-size: 14rem; padding: 9rem 10rem; }
+.network-picker select:focus { outline: 2rem solid var(--orange); outline-offset: -1rem; }
+.network-picker select:disabled { opacity: .6; cursor: wait; }
 .site-foot { margin-top: 90rem; position: relative; z-index: 3; }
 .site-foot .copy { height: 110rem; border-top: 1rem solid var(--line); }
 
@@ -114,6 +120,11 @@ button.cta { width: 100%; }
 
 @media (max-width: 900px) {
   .inner { padding-top: 108rem; }
+  .inner .links { display: none; }
+  .network-picker { margin-left: auto; gap: 4rem; }
+  .network-picker > span { display: none; }
+  .network-picker select { max-width: 180rem; font-size: 17rem; padding: 8rem; }
+  .inner .nav .cta { margin-left: 12rem; }
   .verdict { padding: 24rem; }
   .ladder > div { font-size: 18rem; padding: 12rem 4rem; }
   .fld input, .fld textarea, .fld select { font-size: 24rem; }

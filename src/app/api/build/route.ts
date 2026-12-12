@@ -24,25 +24,26 @@ const body = z.object({
 export async function POST(req: Request) {
   const tooMany = limited(buildLimit, req);
   if (tooMany) return tooMany;
-  const executeOn = arcExecutionAllowed(process.env);
-  if (!executeOn) return Response.json({ error: "Sending is off on this deployment." }, { status: 403 });
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "invalid input" }, { status: 400 });
+  const network = parsed.data.network ?? "testnet";
+  const executeOn = arcExecutionAllowed(process.env, network);
+  if (!executeOn) return Response.json({ error: `Sending is off on Arc ${network}.` }, { status: 403 });
   const { sender, recipient, amount, acknowledged, hour } = parsed.data;
   try {
     const displayAmount = typeof amount === "number" ? amount.toString() : amount;
     const units = parseUsdcAmount(displayAmount);
     const numericAmount = Number(displayAmount);
     const owner = requestOwner(req);
-    const rt = getArcRuntime();
+    const rt = getArcRuntime(network);
     // The browser's earlier verdict is not trusted: check again before offering anything to sign.
     const check = await checkSend(
       { sender, recipient, amount: numericAmount },
-      { source: rt.source, mem: owner ? getMemory(owner) : emptyMemory(), hour: () => hour ?? new Date().getUTCHours(), publicView: false },
+      { source: rt.source, mem: owner ? getMemory(owner, network) : emptyMemory(), hour: () => hour ?? new Date().getUTCHours(), publicView: false },
     );
     const gate = sendGate({ level: check.verdict.level, amount: numericAmount, acknowledged, executeOn, dryRunOk: check.facts?.dryRunOk ?? false });
     if (!gate.ok) return Response.json({ error: gate.reason, level: check.verdict.level }, { status: gate.status });
-    return Response.json({ recipient, amountDisplay: displayAmount, amountAtomic: units.toString(), chainId: rt.chainId, network: "arc-testnet" });
+    return Response.json({ recipient, amountDisplay: displayAmount, amountAtomic: units.toString(), chainId: rt.chainId, network: rt.network });
   } catch (e) {
     return Response.json({ error: "build failed", detail: String((e as Error).message).slice(0, 200) }, { status: 503 });
   }

@@ -1,6 +1,12 @@
-# Master prompt: continue Said-No in any IDE or agent
+# Archived master prompt: continue the Sui/Tatum build
 
-How to use: open the repo in your IDE (Cursor, Windsurf, VS Code with Copilot, JetBrains AI, Codex, Claude Code, Gemini, or any agent), then paste everything inside the block below as your first message. It points the agent to [HANDOFF.md](HANDOFF.md), which holds the full project state. Keep both files in the repo.
+> This prompt predates the Arc port and contains outdated architecture, live
+> claims, commands and work instructions. Do not paste or execute it as the
+> current project prompt. Start with the [current README](../README.md) and
+> [current handoff](HANDOFF.md). The original text below is retained as history.
+
+Historical usage note: the instructions below applied to the pre-Arc
+implementation only.
 
 If your tool supports a project-instructions file (`AGENTS.md`, `.cursorrules`, `CLAUDE.md`, `.github/copilot-instructions.md`), put one line in it: `Read docs/MASTER_PROMPT.md and docs/HANDOFF.md before doing anything.`
 

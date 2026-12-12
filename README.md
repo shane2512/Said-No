@@ -1,6 +1,7 @@
 # Said-No
 
-Said-No is a personal consent firewall for USDC transfers on **Arc Testnet**.
+Said-No is a personal consent firewall for USDC transfers on **Arc Testnet**,
+with separately gated **Arc Mainnet** support.
 Before an ERC-20 USDC transfer is signed, the app evaluates the recipient,
 amount, timing, history, and the user's previous decisions. Refusals are stored
 through **Morse** on Walrus; approvals are signed and broadcast by the user's
@@ -9,8 +10,20 @@ EVM wallet.
 This is a dual-chain application:
 
 - **Arc Testnet (chain 5042002)** is the payment chain.
-- **Morse/Walrus** stores decision memories through a separate server-side Sui signer.
+- **Morse/Walrus** stores decision memories through a separate server-side Morse signer.
 - The browser wallet never gives its Arc private key to the server.
+
+## Product visuals
+
+The diagrams use the original Said-No brand layout and 2x render quality. Arc
+handles USDC execution; Sui infrastructure is used only by the separate
+Morse/Walrus memory path.
+
+![Said-No product poster: Arc USDC consent checkpoint with separate Morse/Walrus decision memory](brand/png/poster-16x9.png)
+
+![Said-No user flow: connect an EVM wallet, review transfer context, then deny or approve](brand/png/user-flow.png)
+
+![Said-No technology stack: Arc payment path and separate Morse/Walrus memory path](brand/png/tech-stack.png)
 
 ## Official links
 
@@ -57,6 +70,11 @@ ARC_CHAIN_ID=5042002
 ARC_USDC_ADDRESS=0x3600000000000000000000000000000000000000
 ARC_EXPLORER_URL=https://explorer.testnet.arc.io
 ALLOW_ARC_EXECUTE=false
+ARC_MAINNET_RPC_URL=https://rpc.mainnet.arc.io
+ARC_MAINNET_CHAIN_ID=5042
+ARC_MAINNET_EXPLORER_URL=https://explorer.arc.io
+ALLOW_ARC_MAINNET_EXECUTE=false
+ALLOW_MAINNET_WRITES=false
 
 MORSE_NETWORK=testnet
 MORSE_PRIVATE_KEY=
@@ -64,19 +82,37 @@ MORSE_PUBLICATION_ID=
 MORSE_PUBLISHER_CAP_ID=
 MORSE_COLLECTION_NAME=decisions
 MORSE_ENABLED=false
+MORSE_MAINNET_PRIVATE_KEY=
+MORSE_MAINNET_PUBLICATION_ID=
+MORSE_MAINNET_PUBLISHER_CAP_ID=
+MORSE_MAINNET_COLLECTION_NAME=decisions
+MORSE_MAINNET_ENABLED=false
 MORSE_TIMEOUT_MS=60000
 ```
 
-`MORSE_PRIVATE_KEY` is server-only. Never add a `NEXT_PUBLIC_` prefix, commit the
-key, log it, or return it in an API response.
+The app's network selector is shared across Check and Memory Lab. Mainnet uses
+real USDC; its sending and memory-write gates are separate and default off.
+Mainnet memories also require their own Morse publication and server-only
+credentials. They never fall back to Testnet memories. Never add a
+`NEXT_PUBLIC_` prefix to a Morse key, commit it, log it, or return it in an API
+response.
+
+New Morse decision payloads are encrypted with AES-256-GCM before upload, using
+separate server-only keys for Testnet and Mainnet. Back up these keys securely:
+losing a key makes its memories unreadable. Previously published plaintext
+payloads remain public, and app-level deletion does not guarantee their removal.
+Set `MORSE_ENCRYPTION_KEY` and `MORSE_MAINNET_ENCRYPTION_KEY` to independent
+random 32-byte base64url values before enabling the corresponding Morse backend.
+The server decrypts records for signed-in memory reads; this is encryption from
+public readers, not end-to-end encryption from the server operator.
 
 ## Morse publication setup
 
-1. Fund a separate Sui testnet account with SUI and WAL.
-2. Set `MORSE_PRIVATE_KEY` and `MORSE_NETWORK=testnet`.
+1. Fund a dedicated Morse signer with the required SUI gas token and WAL storage token on the chosen Morse network.
+2. Set the Testnet `MORSE_PRIVATE_KEY`, or for Mainnet set `MORSE_MAINNET_PRIVATE_KEY`; select the matching `MORSE_NETWORK`.
 3. Run `pnpm morse:setup`.
-4. Copy the printed publication and publisher-cap IDs into `.env`.
-5. Set `MORSE_ENABLED=true`.
+4. Copy the printed network-prefixed publication and publisher-cap IDs into `.env`.
+5. Enable only the matching memory backend (`MORSE_ENABLED` or `MORSE_MAINNET_ENABLED`). Mainnet writes additionally require `ALLOW_MAINNET_WRITES=true`.
 
 The setup script creates a publication and collection when publication IDs are
 missing. Existing publications are checked for the configured collection.
@@ -85,7 +121,7 @@ Morse/Walrus testnet data can reset.
 ## Consent flow
 
 1. Connect an EVM wallet.
-2. Switch or add Arc Testnet.
+2. Select Arc Testnet or Arc Mainnet. Mainnet uses real USDC and remains gated unless explicitly enabled.
 3. Enter an EVM recipient and decimal USDC amount.
 4. Read Arc facts and recall Morse memories for the application wallet.
 5. See a deterministic verdict and counterfactual.
@@ -116,7 +152,7 @@ privacy.
 ## Live verification
 
 Live integration should be performed only with a faucet-funded disposable
-Arc wallet and a funded separate Sui/WAL Morse signer.
+Arc wallet and a funded separate Morse signer (SUI for gas, WAL for storage).
 
 1. Get Arc Testnet USDC from the [Circle faucet](https://faucet.circle.com).
 2. Fund the Morse signer with SUI and WAL.

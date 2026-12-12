@@ -1,4 +1,8 @@
-# Submission pack: Tatum x Walrus Memory "Total Recall"
+# Archived submission pack: Tatum x Walrus Memory "Total Recall"
+
+> Historical submission material for the former Sui/Tatum project. It is not
+> an accurate description of the current Arc port. Use the current
+> [README](../README.md) and [handoff](HANDOFF.md) for present-day details.
 
 Paste-ready text for the submission form. Items marked **[OWNER]** need you. **Deadline: 10 Nov 2026, 17:00 UTC.** Nothing here has been submitted or posted.
 

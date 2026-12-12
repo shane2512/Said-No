@@ -27,19 +27,21 @@ const body = z.object({
   features,
   source: z.enum(["real", "seeded", "demo"]).default("demo"),
   target: z.string().optional(),
+  network: z.enum(["testnet", "mainnet"]).default("testnet"),
 });
 
 export async function POST(req: Request) {
   const tooMany = limited(decideLimit, req);
   if (tooMany) return tooMany;
-  if (!writesAllowed(process.env)) return Response.json({ error: "Saving decisions is off on this deployment." }, { status: 403 });
   const owner = requestOwner(req);
   if (!owner) return Response.json({ error: "Sign in with your wallet to save decisions." }, { status: 401 });
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "invalid input" }, { status: 400 });
+  const network = parsed.data.network;
+  if (!writesAllowed(process.env, network)) return Response.json({ error: `Saving decisions is off on Arc ${network}.` }, { status: 403 });
   try {
     const out = await recordDecision(parsed.data, {
-      mem: getMemory(owner),
+      mem: getMemory(owner, network),
       now: () => Math.floor(Date.now() / 1000),
       newId: () => randomUUID(),
     });

@@ -1,4 +1,8 @@
-# Spike results (2026-10-30)
+# Archived spike results (2026-10-30)
+
+> Historical Sui/Tatum integration evidence from the earlier implementation.
+> It does not verify the current Arc payment path or current Morse setup. See
+> the [Arc port progress log](arc-port-progress.md) and [README](../README.md).
 
 Environment: Node v26.12.1, pnpm 11.25.0, `@mysten/sui` 2.38.0, `@mysten-incubation/memwal` 0.1.11. Scripts: `scripts/spikes/memory.ts`, `scripts/spikes/tatum.ts`. Run with `pnpm tsx --env-file=.env <script>`. No secrets are printed.
 

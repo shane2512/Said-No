@@ -1,4 +1,7 @@
-# Arc + Walrus port progress
+# Arc + Morse/Walrus port progress
+
+> Implementation log, not a live-service verification record. Current
+> configuration and safety boundaries are documented in the [README](../README.md).
 
 ## Baseline and Phase 1
 

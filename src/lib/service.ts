@@ -150,8 +150,12 @@ export async function recordDecision(
 export const executeAllowed = (env: Record<string, string | undefined>) => env.ALLOW_EXECUTE === "true";
 
 /** A hosted page must not let anonymous visitors write into the owner's memory account. */
-export const writesAllowed = (env: Record<string, string | undefined>) =>
-  env.ALLOW_WRITES === "true" || env.NODE_ENV !== "production";
+export const writesAllowed = (
+  env: Record<string, string | undefined>,
+  network: "testnet" | "mainnet" = "testnet",
+) => network === "mainnet"
+  ? env.ALLOW_MAINNET_WRITES === "true"
+  : env.ALLOW_WRITES === "true" || env.NODE_ENV !== "production";
 
 export type GateInput = { level: Level; amount: number; acknowledged: boolean; executeOn: boolean; dryRunOk: boolean };
 export type GateResult = { ok: true } | { ok: false; status: number; reason: string };

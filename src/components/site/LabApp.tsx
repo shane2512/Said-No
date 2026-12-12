@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Corners, Display } from "../landing/Display";
 import { authHeaders, blobUrl, getStatus, postJson, short, waitForBlob, when, type Decision, type Status } from "./api";
 import { useSession } from "./useSession";
+import Link from "next/link";
 import Shell from "./Shell";
 import { PROOF_ROWS } from "@/lib/proof";
 
@@ -27,29 +28,42 @@ function LabInner() {
   const [loadErr, setLoadErr] = useState(false);
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const loadRequest = useRef(0);
 
   const load = useCallback(async () => {
-    const r = await fetch("/api/memories", { headers: authHeaders() }).catch(() => null);
+    const network = session.network;
+    const requestId = ++loadRequest.current;
+    const r = await fetch(`/api/memories?network=${network}`, { headers: authHeaders() }).catch(() => null);
+    if (requestId !== loadRequest.current) return;
     if (!r?.ok) return setLoadErr(true);
     const data = await r.json();
+    if (requestId !== loadRequest.current) return;
     setLoadErr(false);
     setItems([...data.decisions].sort((a: Decision, b: Decision) => b.ts - a.ts));
     setIgnored(data.ignored);
     setRealCount(data.realCount ?? 0);
-  }, []);
+  }, [session.network]);
 
-  useEffect(() => { getStatus().then(setStatus); }, []);
+  useEffect(() => {
+    let active = true;
+    loadRequest.current += 1;
+    setStatus(null);
+    getStatus(session.network).then((nextStatus) => { if (active) setStatus(nextStatus); });
+    setItems(null);
+    setLoadErr(false);
+    return () => { active = false; };
+  }, [session.network]);
   useEffect(() => { if (session.signedIn) load(); else setItems(null); }, [load, session.signedIn]);
 
   async function write(body: Record<string, unknown>, label: string, done: string) {
     setBusy(label);
     setMsg(null);
     try {
-      const { status: code, data } = await postJson("/api/decide", body);
+      const { status: code, data } = await postJson("/api/decide", { ...body, network: session.network });
       if (code === 429) throw new Error("Memory is busy. Wait a moment and try again; nothing was lost.");
       if (code === 403) throw new Error(data.error);
       if (code !== 202) throw new Error("Saving failed, so nothing changed.");
-      const blob = await waitForBlob(data.jobId);
+      const blob = await waitForBlob(data.jobId, session.network);
       await load();
       setMsg({ tone: "ok", text: blob ? `${done} Memory ${blob}.` : `${done} It may take a moment to appear.` });
     } catch (e) {
@@ -69,7 +83,7 @@ function LabInner() {
   const rows = (items ?? []).filter((d) => d.action !== "delete");
   const live = rows.filter((d) => !deleted.has(d.id));
   const nDeny = live.filter((d) => d.action === "deny").length;
-  const canWrite = status?.writesOn !== false;
+  const canWrite = status?.writesOn === true;
   const isLocal = status?.memory === "local";
 
   return (
@@ -78,7 +92,7 @@ function LabInner() {
         <div className="panel" style={{ gridColumn: "span 2", height: "220rem" }}><Display text="MEMORY LAB" className="title" /></div>
         <div className="tcell">
           <div className="bullet" data-scramble style={{ fontSize: "25rem", lineHeight: "34rem" }}>What it remembers</div>
-          <div className="sub">Inspect, add and forget.</div>
+          <div className="sub">Arc {session.network} · Inspect, add and forget.</div>
         </div>
         <div className="tile" style={{ width: "237rem", height: "220rem", borderLeft: 0 }}><canvas data-tile="spheres" aria-hidden /><Corners /></div>
       </div>
@@ -89,6 +103,7 @@ function LabInner() {
           <p style={{ fontSize: "15.5rem", lineHeight: "24rem", color: "var(--muted)", marginBottom: "14rem" }}>
             Kept per wallet. Sign in to unlock; no funds move.
           </p>
+          {session.network === "mainnet" && <p className="note warn">Mainnet memories are isolated from Testnet. Real USDC is used for any enabled mainnet sends.</p>}
           <div style={{ display: "flex", gap: "10rem", alignItems: "center", flexWrap: "wrap" }}>
             {!session.address && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => void session.connect()}>Connect EVM wallet</button>}
             {session.address && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => session.disconnect()}>Disconnect</button>}
@@ -111,7 +126,7 @@ function LabInner() {
           {!canWrite && <p className="note">Saving is off on this deployment.</p>}
           {busy && <p className="note" role="status"><i className="pending" />Saving…</p>}
           {msg && <p className={`note ${msg.tone === "err" ? "warn" : ""}`} role={msg.tone === "err" ? "alert" : "status"} style={{ wordBreak: "break-all" }}>{msg.text}</p>}
-          <a className="cta" href="/app" style={{ marginTop: "26rem" }}>Replay a send</a>
+          <Link className="cta" href="/app" style={{ marginTop: "26rem" }}>Replay a send</Link>
         </div>
 
         <div style={{ gridColumn: "span 3", position: "relative", zIndex: 3 }}>
@@ -127,7 +142,7 @@ function LabInner() {
             <>
               <p className="empty">Connect a wallet to see your own memories.</p>
               <div className="col-h" style={{ margin: "10rem 0" }}>Public proof: {PROOF_ROWS.length} mainnet writes</div>
-              <p className="note" style={{ marginBottom: "14rem" }}>Example memories. Encrypted, so only the blob id, action and amount show.</p>
+              <p className="note" style={{ marginBottom: "14rem" }}>These historical example records may be plaintext on Walrus; new app records are encrypted before upload.</p>
               {PROOF_ROWS.map((d) => (
                 <div className="mem" key={d.id}>
                   <div><span className={`badge ${d.action === "deny" ? "deny" : ""}`}>{d.action}</span><small style={{ marginTop: "8rem" }}>{d.kind}</small></div>
@@ -140,7 +155,7 @@ function LabInner() {
             </>
           )}
           {!loadErr && items !== null && rows.length === 0 && (
-            <p className="empty">Nothing remembered yet. Deny a send on the <a href="/app" style={{ textDecoration: "underline" }}>check page</a>, or add a demo refusal.</p>
+            <p className="empty">Nothing remembered yet. Deny a send on the <Link href="/app" style={{ textDecoration: "underline" }}>check page</Link>, or add a demo refusal.</p>
           )}
           {rows.map((d) => {
             const gone = deleted.has(d.id);

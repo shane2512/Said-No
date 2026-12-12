@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "./useSession";
 import { Corners, Display } from "../landing/Display";
 import { blobUrl, getStatus, LEVELS, postJson, short, waitForBlob, when, type CheckResponse, type Decision, type Status } from "./api";
@@ -41,7 +41,7 @@ function CheckInner() {
   const [sendMsg, setSendMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [sending, setSending] = useState(false);
   const [why, setWhy] = useState(false);
-  const net = "testnet";
+  const checkRequest = useRef(0);
   // Reflection is a short pause, not a quiz: the button simply unlocks after a few seconds.
   const [wait, setWait] = useState(0);
   useEffect(() => {
@@ -54,10 +54,20 @@ function CheckInner() {
   }, [wait]);
 
   useEffect(() => {
-    getStatus().then(setStatus);
     const to = new URLSearchParams(window.location.search).get("to");
     if (to && /^0x[0-9a-fA-F]{1,64}$/.test(to)) setRecipient(to);
   }, []);
+  useEffect(() => {
+    let active = true;
+    checkRequest.current += 1;
+    setBusy(false);
+    setStatus(null);
+    getStatus(session.network).then((nextStatus) => { if (active) setStatus(nextStatus); });
+    setRes(null);
+    setSave({ state: "idle" });
+    setSendMsg(null);
+    return () => { active = false; };
+  }, [session.network]);
 
   async function runCheck(override?: { recipient: string; amount: number; hour?: number }): Promise<CheckResponse | null> {
     const to = (override?.recipient ?? recipient).trim();
@@ -67,23 +77,27 @@ function CheckInner() {
     if (!Number.isFinite(amt) || amt <= 0) { setFormErr("Enter an amount above 0."); return null; }
     if (!/^0x[0-9a-fA-F]{40}$/.test(from)) { setFormErr("Enter the address to check from, or connect your wallet."); return null; }
     setFormErr("");
+    const requestId = ++checkRequest.current;
+    const checkNetwork = session.network;
     setBusy(true);
     setCheckErr("");
     setSendMsg(null);
     setDenying(false);
     try {
       const h = override ? override.hour : hour;
-      const { status: code, data } = await postJson("/api/check", { sender: from, recipient: to, amount: amt, hour: h ?? new Date().getHours(), network: net, note: note.trim() || undefined });
+      const { status: code, data } = await postJson("/api/check", { sender: from, recipient: to, amount: amt, hour: h ?? new Date().getHours(), network: checkNetwork, note: note.trim() || undefined });
       if (code !== 200) throw new Error(data.detail ?? data.error ?? "check failed");
+      if (requestId !== checkRequest.current) return null;
       setRes(data);
       return data as CheckResponse;
     } catch {
+      if (requestId !== checkRequest.current) return null;
       // Fail closed in the UI too: never show an empty result as if it were safe.
       setRes(null);
       setCheckErr("The check could not run, so treat this send as Reflection: stop and reconsider.");
       return null;
     } finally {
-      setBusy(false);
+      if (requestId === checkRequest.current) setBusy(false);
     }
   }
 
@@ -111,6 +125,7 @@ function CheckInner() {
       features: target?.features ?? feats ?? res.features,
       source: status?.memory === "local" ? "demo" : "real",
       target: target?.id,
+      network: session.network,
     });
     if (code === 429) throw new Error("Memory is busy. Wait a moment and try again; nothing was lost.");
     if (code === 403) throw new Error(data.error);
@@ -128,11 +143,11 @@ function CheckInner() {
       // A guest check read another address, so take this wallet's own features before saving.
       let feats = res?.features;
       if (res && res.sender !== sender) {
-        const c = await postJson("/api/check", { sender, recipient: recipient.trim(), amount: Number(amount), hour: hour ?? new Date().getHours(), network: net });
+        const c = await postJson("/api/check", { sender, recipient: recipient.trim(), amount: Number(amount), hour: hour ?? new Date().getHours(), network: session.network });
         if (c.status === 200) feats = c.data.features;
       }
       const job = await decide("deny", reason.trim(), kind, undefined, feats);
-      const blobId = job ? (await waitForBlob(job)) ?? undefined : undefined;
+      const blobId = job ? (await waitForBlob(job, session.network)) ?? undefined : undefined;
       setSave({ state: "saved", what: "Refusal remembered.", blobId });
       setDenying(false);
       setReason("");
@@ -146,7 +161,7 @@ function CheckInner() {
     setSave({ state: "saving", what: "the deletion" });
     try {
       const job = await decide("delete", "Deleted by the user", d.kind, d);
-      if (job) await waitForBlob(job);
+      if (job) await waitForBlob(job, session.network);
       setSave({ state: "saved", what: "Lesson forgotten." });
       await runCheck({ recipient: recipient.trim(), amount: Number(amount), hour });
     } catch (err) {
@@ -157,25 +172,33 @@ function CheckInner() {
   async function proceed() {
     if (!res) return;
     setSendMsg(null);
-    if (!sender) return setSendMsg({ tone: "err", text: "Connect your wallet to send. The check above did not need one." });
+    const executionOn = status?.executeOn === true;
+    const writesOn = status?.writesOn === true;
+    if ((executionOn || writesOn) && !sender) {
+      return setSendMsg({ tone: "err", text: "Connect your wallet to send or save this decision. The check above did not need one." });
+    }
     setSending(true);
     try {
-      if (!(await session.signIn())) throw new Error("Sign in with your wallet first. Signing moves no funds.");
       let digest: string | undefined;
       let explorerUrl: string | undefined;
-      if (status?.executeOn && sender) {
-        const built = await postJson("/api/build", { sender, recipient: recipient.trim(), amount: Number(amount), acknowledged: true, hour: hour ?? new Date().getHours(), network: net });
+      if ((executionOn || writesOn) && !session.signedIn && !(await session.signIn())) {
+        throw new Error("Sign in with your wallet first. Signing moves no funds.");
+      }
+      if (executionOn && sender) {
+        const built = await postJson("/api/build", { sender, recipient: recipient.trim(), amount: Number(amount), acknowledged: true, hour: hour ?? new Date().getHours(), network: session.network });
         if (built.status !== 200) throw new Error(built.data.error ?? "The send could not be prepared.");
         const sent = await session.sendUsdc(built.data.recipient, built.data.amountDisplay);
         digest = sent.hash;
         explorerUrl = sent.explorerUrl;
       }
-      await decide(res.verdict.level === "normal" ? "approve" : "override", "Approved after the check", "context");
+      if (writesOn) await decide(res.verdict.level === "normal" ? "approve" : "override", "Approved after the check", "context");
       setSendMsg({
         tone: "ok",
         text: digest
-          ? `Sent on Arc Testnet. Hash ${digest}. ${explorerUrl ?? ""} Your approval counts as evidence next time.`
-          : "Approved. Execution is off on this deployment, so nothing was sent. Your approval counts as evidence next time.",
+          ? `Sent on Arc ${session.network === "mainnet" ? "Mainnet" : "Testnet"}. Hash ${digest}. ${explorerUrl ?? ""}${writesOn ? " Your approval counts as evidence next time." : " No approval memory was saved."}`
+          : writesOn
+            ? "Approved. Execution is off on this deployment, so nothing was sent. Your approval counts as evidence next time."
+            : "Nothing was sent or saved. Enable the network's execution and memory-write options to use these actions.",
       });
     } catch (err) {
       setSendMsg({ tone: "err", text: (err as Error).message });
@@ -189,7 +212,7 @@ function CheckInner() {
   const denials = v?.matches.filter((m) => m.decision.action === "deny") ?? [];
   const top = [...denials].sort((a, b) => b.similarity - a.similarity)[0]?.decision;
   const f = res?.facts;
-  const canSave = status?.writesOn !== false;
+  const canSave = status?.writesOn === true;
 
   return (
     <Shell>
@@ -202,12 +225,13 @@ function CheckInner() {
         <div className="stat" aria-label="This deployment" style={{ zIndex: 30 }}>
           <div className="stat-r">
             <span>Chain</span>
-            <span aria-label="Arc network" style={{ textTransform: "uppercase" }}>Arc Testnet</span>
+            <span aria-label="Arc network" style={{ textTransform: "uppercase" }}>Arc {session.network}</span>
           </div>
           <div className="stat-r"><span>Memory</span><span className={status?.memory === "local" ? "warn" : undefined}>{status ? (status.memory === "local" ? "Local (not published)" : "Morse/Walrus") : "…"}</span></div>
           <div className="stat-r"><span>Execution</span><span>{status ? (status.executeOn ? "On" : "Off") : "…"}</span></div>
           <div className="stat-r"><span>Wallet</span><span>{sender ? short(sender) : "Not connected"}</span></div>
           <div className="stat-r"><span>Your memory</span><span>{session.signedIn ? "Unlocked" : "Locked"}</span></div>
+          {session.error && <p className="note warn" role="alert">{session.error}</p>}
           <div style={{ marginTop: "12rem", display: "flex", gap: "10rem", alignItems: "center", flexWrap: "wrap" }}>
             {!sender && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => void session.connect()}>Connect EVM wallet</button>}
             {sender && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => { session.disconnect(); setRes(null); }}>Disconnect</button>}
@@ -267,7 +291,7 @@ function CheckInner() {
                     <p className="v-meta">
                       {when(top.ts)}, {top.action === "deny" ? "you denied" : "you decided on"} {top.amount} USDC.{" "}
                       {top.blobId && (blobUrl(top.blobId)
-                        ? <>Memory <a href={blobUrl(top.blobId)} target="_blank" rel="noreferrer">{top.blobId}</a> (encrypted, so Walruscan shows no readable data)</>
+                        ? <>Memory <a href={blobUrl(top.blobId)} target="_blank" rel="noreferrer">{top.blobId}</a> (older records may be plaintext)</>
                         : <>Memory {top.blobId} (local)</>)}
                     </p>
                     <p className="v-counter">Without this memory, the same send would be <b>{v.counterfactualLevel}</b>. With it: <b>{v.level}</b>.</p>

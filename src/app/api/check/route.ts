@@ -24,6 +24,7 @@ export async function POST(req: Request) {
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "invalid input" }, { status: 400 });
   const { sender, recipient, amount, hour, note } = parsed.data;
+  const network = parsed.data.network ?? "testnet";
   try {
     const displayAmount = typeof amount === "number" ? amount.toString() : amount;
     const { parseUsdcAmount } = await import("@/lib/arc-amount");
@@ -31,12 +32,12 @@ export async function POST(req: Request) {
     const numericAmount = Number(displayAmount);
     if (!Number.isFinite(numericAmount)) return Response.json({ error: "invalid USDC amount" }, { status: 400 });
     const owner = requestOwner(req);
-    const rt = getArcRuntime();
+    const rt = getArcRuntime(network);
     const result = await checkSend(
       { sender, recipient, amount: numericAmount, note },
-      { source: rt.source, mem: owner ? getMemory(owner) : emptyMemory(), hour: () => hour ?? new Date().getUTCHours(), publicView: false },
+      { source: rt.source, mem: owner ? getMemory(owner, network) : emptyMemory(), hour: () => hour ?? new Date().getUTCHours(), publicView: false },
     );
-    return Response.json({ network: "arc-testnet", chainId: rt.chainId, memory: rt.memory, sender, amountAtomic: units.toString(), ...result });
+    return Response.json({ network: rt.network, chainId: rt.chainId, memory: rt.memory, sender, amountAtomic: units.toString(), ...result });
   } catch (e) {
     return Response.json({ error: "check failed", detail: String((e as Error).message).slice(0, 200) }, { status: 503 });
   }

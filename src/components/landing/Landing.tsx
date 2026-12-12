@@ -157,11 +157,11 @@ export default function Landing() {
           <div className="hero-x" aria-hidden><XTile /></div>
           <div className="rail">
             <a href="#top" aria-label="Back to top"><Target /></a>
-            <a href="https://rpc.testnet.arc.io" target="_blank" rel="noreferrer" aria-label="Arc Testnet RPC"><img className="lg" src="/logos/tatum.svg" alt="Arc" /></a>
-            <a href="https://docs.morsecms.xyz/quick-start-sdk.html" target="_blank" rel="noreferrer" aria-label="Morse SDK docs"><img className="lg" src="/logos/walrus.svg" alt="Morse" /></a>
+            <a href="https://rpc.testnet.arc.io" target="_blank" rel="noreferrer" aria-label="Arc Testnet RPC"><Logo name="Arc" /></a>
+            <a href="https://docs.morsecms.xyz/quick-start-sdk.html" target="_blank" rel="noreferrer" aria-label="Morse SDK docs"><Logo name="Morse" /></a>
             <a href="https://explorer.testnet.arc.io" target="_blank" rel="noreferrer" aria-label="Arc Testnet explorer"><span>ARC</span></a>
+            <a href="https://docs.wal.app/" target="_blank" rel="noreferrer" aria-label="Walrus docs"><Logo name="Walrus" /></a>
             <a href="https://seal-docs.wal.app/" target="_blank" rel="noreferrer" aria-label="Seal docs"><img className="lg" src="/logos/seal-icon.png" alt="Seal" /></a>
-            <a href="https://tatum.io/hackathon/total-recall" target="_blank" rel="noreferrer" aria-label="Total Recall hackathon">HCK</a>
           </div>
           <i className="hline" style={{ top: "188rem" }} /><i className="hline" style={{ top: "458rem" }} />
           <i className="sq" style={{ left: "98rem", top: "202rem" }} /><i className="sq" style={{ left: "1803rem", top: "202rem" }} />
@@ -184,7 +184,7 @@ export default function Landing() {
               {BUILT_ON.map((b, i) => (
                 <div className="strip-i" key={i}>
                   <Corners />
-                  {LOGOS[b] ? <><Logo name={b} />{(b === "Walrus Memory" || b === "Sui") && <span>{b === "Sui" ? "Sui" : "Memory"}</span>}</> : <span>{b}</span>}
+                  <Logo name={b} />{b !== "Walrus" && <span>{b}</span>}
                 </div>
               ))}
             </div>
@@ -330,7 +330,7 @@ export default function Landing() {
             {STACK.map((s) => (
               <a className="scard" key={s.name} href={s.href} target="_blank" rel="noreferrer">
                 <Corners />
-                <div className="scard-n">{LOGOS[s.name] ? <Logo name={s.name} /> : s.name}{(s.name === "Walrus Memory" || s.name === "Sui") && <span className="scard-sub">{s.name === "Sui" ? "Sui" : "Memory"}</span>}{s.name === "Seal" && <span className="scard-sub">via Walrus Memory</span>}<Arrow /></div>
+                <div className="scard-n"><Logo name={s.name} />{s.name !== "Walrus" && <span>{s.name}</span>}{s.name === "Seal" && <span className="scard-sub">via Walrus Memory</span>}<Arrow /></div>
                 <p>{s.text}</p>
               </a>
             ))}

@@ -7,7 +7,7 @@ import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { LiveMorseRepository, createMorseMemLike, getMorseConfig } from "./morse";
 import { createArcPublicClient } from "./arc-client";
 import { createArcChainSource } from "./arc-chain-source";
-import { getArcConfig } from "./arc-config";
+import { getArcConfig, type ArcNetwork } from "./arc-config";
 
 const clean = (v?: string) => (v ?? "").trim().replace(/^["']|["']$/g, "");
 
@@ -19,26 +19,28 @@ export type Runtime = {
 };
 
 export type ArcRuntime = {
-  network: "arc-testnet";
+  network: ArcNetwork;
   chainId: number;
   memory: "walrus" | "local";
   source: ChainSource;
 };
 
-let arcRuntime: ArcRuntime | undefined;
+const arcRuntimes = new Map<ArcNetwork, ArcRuntime>();
 
-export function getArcRuntime(): ArcRuntime {
-  if (arcRuntime) return arcRuntime;
-  const config = getArcConfig(process.env);
+export function getArcRuntime(network: ArcNetwork = "testnet"): ArcRuntime {
+  const cached = arcRuntimes.get(network);
+  if (cached) return cached;
+  const config = getArcConfig(process.env, network);
   const client = createArcPublicClient(config);
-  const morse = getMorseConfig(process.env);
-  arcRuntime = {
-    network: "arc-testnet",
+  const morse = getMorseConfig(process.env, network);
+  const rt: ArcRuntime = {
+    network,
     chainId: config.chainId,
     memory: morse.enabled ? "walrus" : "local",
     source: createArcChainSource(client, config),
   };
-  return arcRuntime;
+  arcRuntimes.set(network, rt);
+  return rt;
 }
 
 // Survives dev hot reloads so the local memory backend keeps its contents between edits.
@@ -70,16 +72,17 @@ export function getRuntime(network?: string): Runtime {
  * project's Walrus Memory account, separated by namespace. The relayer is always the mainnet one:
  * Memory has no working testnet relayer.
  */
-export function getMemory(owner: string): MemLike {
+export function getMemory(owner: string, network: ArcNetwork = "testnet"): MemLike {
   const s = store();
-  const have = s.owners.get(owner);
+  const key = `${network}:${owner.toLowerCase()}`;
+  const have = s.owners.get(key);
   if (have) return have;
   const env = process.env;
-  const morse = getMorseConfig(env);
+  const morse = getMorseConfig(env, network);
   const mem = morse.enabled
-    ? createMorseMemLike(new LiveMorseRepository(morse), owner)
+    ? createMorseMemLike(new LiveMorseRepository(morse), owner, network === "mainnet" ? 5_042 : 5_042_002)
     : createLocalMem();
-  s.owners.set(owner, mem);
+  s.owners.set(key, mem);
   return mem;
 }
 

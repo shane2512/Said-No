@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   ARC_TESTNET_CHAIN_ID,
+  ARC_MAINNET_CHAIN_ID,
+  ARC_MAINNET_EXPLORER_URL,
+  ARC_MAINNET_RPC_URL,
   ARC_TESTNET_EXPLORER_URL,
   ARC_TESTNET_RPC_URL,
   ARC_USDC_ADDRESS,
   ARC_USDC_DECIMALS,
   arcTestnet,
+  arcMainnet,
   arcExecutionAllowed,
   arcTransactionUrl,
   assertArcChainId,
@@ -18,6 +22,7 @@ describe("Arc Testnet configuration", () => {
   it("uses the documented chain, RPC, explorer, and USDC contract values", () => {
     const config = getArcConfig({});
     expect(config).toEqual({
+      network: "testnet",
       chainId: 5_042_002,
       rpcUrl: "https://rpc.testnet.arc.io",
       explorerUrl: "https://explorer.testnet.arc.io",
@@ -33,7 +38,19 @@ describe("Arc Testnet configuration", () => {
 
   it("keeps native gas precision separate from ERC-20 USDC precision", () => {
     expect(arcTestnet.nativeCurrency.decimals).toBe(18);
+    expect(arcMainnet.nativeCurrency.decimals).toBe(18);
     expect(ARC_USDC_DECIMALS).toBe(6);
+  });
+
+  it("configures Mainnet independently with its documented chain endpoints", () => {
+    expect(getArcConfig({}, "mainnet")).toMatchObject({
+      network: "mainnet",
+      chainId: ARC_MAINNET_CHAIN_ID,
+      rpcUrl: ARC_MAINNET_RPC_URL,
+      explorerUrl: ARC_MAINNET_EXPLORER_URL,
+    });
+    expect(() => getArcConfig({ ARC_MAINNET_CHAIN_ID: "5042002" }, "mainnet")).toThrow(/ARC_MAINNET_CHAIN_ID/);
+    expect(() => getArcConfig({ ARC_CHAIN_ID: "5042" }, "testnet")).toThrow(/ARC_CHAIN_ID/);
   });
 
   it("rejects a mismatched chain ID or USDC contract", () => {
@@ -60,6 +77,8 @@ describe("Arc Testnet configuration", () => {
     expect(arcExecutionAllowed({ ALLOW_ARC_EXECUTE: "false" })).toBe(false);
     expect(arcExecutionAllowed({ ALLOW_ARC_EXECUTE: "TRUE" })).toBe(false);
     expect(arcExecutionAllowed({ ALLOW_ARC_EXECUTE: "true" })).toBe(true);
+    expect(arcExecutionAllowed({ ALLOW_ARC_EXECUTE: "true" }, "mainnet")).toBe(false);
+    expect(arcExecutionAllowed({ ALLOW_ARC_MAINNET_EXECUTE: "true" }, "mainnet")).toBe(true);
   });
 });
 

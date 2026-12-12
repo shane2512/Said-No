@@ -68,25 +68,25 @@ const poster = page(
   "Said-No poster",
   `
 <div class="abs" style="left:96px;top:84px;display:flex;align-items:center;gap:20px"><div style="width:56px;height:56px">${small()}</div><div style="font-weight:700;font-size:30px;letter-spacing:.06em">SAID<span class="o">-</span>NO</div></div>
-<div class="abs label" style="right:96px;top:104px">Total Recall · Tatum × Walrus Memory</div>
+<div class="abs label" style="right:96px;top:104px">Arc USDC · Morse + Walrus Memory</div>
 
 <div class="abs" style="left:96px;top:300px;width:1000px">
   <div style="font-weight:700;font-size:104px;line-height:1.02;letter-spacing:-.01em">Remember<br>what you<br><span class="o">refused.</span></div>
-  <div class="muted" style="font-size:26px;line-height:1.5;margin-top:44px;width:780px">A personal consent firewall for Sui. It saves the reasons you gave when you said no, and quotes them back before you send.</div>
+  <div class="muted" style="font-size:26px;line-height:1.5;margin-top:44px;width:780px">A personal consent checkpoint for Arc USDC. It recalls your own refusal reasons through Morse and Walrus before your wallet signs.</div>
 </div>
 
 <div class="abs card" style="left:1180px;top:250px;width:644px;padding:44px 48px 48px">
   <div class="corner" style="left:-1px;top:-1px;border-top-width:2px;border-left-width:2px"></div>
   <div class="corner" style="right:-1px;bottom:-1px;border-bottom-width:2px;border-right-width:2px"></div>
-  <div class="label">Check · 7 SUI to a new recipient</div>
+  <div class="label">Illustrative check · Arc USDC transfer</div>
   <div style="display:inline-block;margin-top:26px;padding:8px 16px;border:1px solid ${C.orange};color:${C.orange};font-size:18px;letter-spacing:.14em">REFLECTION</div>
   <div style="font-size:26px;line-height:1.5;margin-top:30px">You refused something like this before:</div>
-  <div style="font-size:26px;line-height:1.5;margin-top:14px;padding-left:20px;border-left:3px solid ${C.orange};color:${C.text}">"Too large for someone I have never paid. They can take a small test first."</div>
+  <div style="font-size:26px;line-height:1.5;margin-top:14px;padding-left:20px;border-left:3px solid ${C.orange};color:${C.text}">"Too much for a recipient I don't know. Start with a small test."</div>
   <div style="margin-top:34px;padding-top:26px;border-top:1px solid ${C.line};font-size:19px;line-height:1.6" class="muted">Without this memory: <b style="color:${C.text}">normal</b><br>With it: <b class="o">reflection</b></div>
 </div>
 
 <div class="abs" style="left:96px;right:96px;bottom:72px;display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid ${C.line};padding-top:26px">
-  <div style="display:flex;gap:44px;font-size:18px;letter-spacing:.1em" class="muted"><span>CHAIN FACTS · TATUM gRPC</span><span>MEMORY · WALRUS</span><span>FAILS CLOSED</span></div>
+  <div style="display:flex;gap:44px;font-size:18px;letter-spacing:.1em" class="muted"><span>PAYMENT · ARC USDC</span><span>MEMORY · MORSE / WALRUS</span><span>YOUR WALLET SIGNS</span></div>
   <div style="font-size:18px;letter-spacing:.08em">said-no.live</div>
 </div>`,
 );
@@ -111,15 +111,15 @@ const stack = page(
 <div class="abs" style="left:96px;top:72px;display:flex;align-items:center;gap:20px"><div style="width:48px;height:48px">${small()}</div><div style="font-size:48px;font-weight:700;letter-spacing:-.01em">Built with</div></div>
 <div class="abs label" style="right:96px;top:90px">Said-No · Tech stack</div>
 <div class="abs" style="left:96px;right:96px;top:190px;display:flex;flex-direction:column;gap:96px">
-  <div class="grow">${group("Chain facts", [imgCard("../logos/tatum.svg", "Tatum", "Sui gRPC gateway", false, 40), iconCard("sui", "Sui", "Testnet + mainnet")])}
-  ${group("Memory", [imgCard("../logos/walrus.svg", "Walrus Memory", "Decisions + reasons", true, 40), textCard("gRPC", "gRPC", "Native Tatum transport")])}
+  <div class="grow">    ${group("Payment / Arc", [imgCard("../../public/logos/arc.jpg", "Arc", "USDC · Testnet + Mainnet", false, 52), textCard("V", "viem", "Browser EVM adapter")])}
+  ${group("Memory / Morse + Walrus", [imgCard("../../public/logos/morse.svg", "Morse SDK", "Server-only signer", true, 44), imgCard("../logos/walrus.svg", "Walrus", "Decision storage", true, 40)])}
   ${group("App", [iconCard("nextdotjs", "Next.js 15", "App Router"), iconCard("react", "React 19", "UI"), iconCard("typescript", "TypeScript", "End to end")])}</div>
   <div class="grow">
   ${group("Motion + 3D", [iconCard("gsap", "GSAP", "ScrollTrigger"), iconCard("threedotjs", "three.js", "Octagon sentinel")])}
-  ${group("Quality", [iconCard("vitest", "Vitest", "92 tests, written first", "6E9F18"), iconCard("zod", "Zod", "Input + memory schemas")])}
+  ${group("Quality", [iconCard("vitest", "Vitest", "Arc + memory tests", "6E9F18"), iconCard("zod", "Zod", "Input + memory schemas")])}
   ${group("Runtime + ship", [iconCard("nodedotjs", "Node.js", "Server routes"), iconCard("pnpm", "pnpm", "Workspace"), iconCard("vercel", "Vercel", "Deploy"), iconCard("github", "GitHub", "Source")])}</div>
 </div>
-<div class="abs" style="left:96px;right:96px;bottom:54px;border-top:1px solid ${C.line};padding-top:20px;display:flex;justify-content:space-between;font-size:15px" class="muted"><span style="color:${C.muted}">Logos are trademarks of their respective owners and are shown to name the technologies used. No endorsement is implied.</span><span style="color:${C.muted}">github.com/shane2512/Said-No</span></div>`,
+<div class="abs" style="left:96px;right:96px;bottom:54px;border-top:1px solid ${C.line};padding-top:20px;display:flex;justify-content:space-between;font-size:15px" class="muted"><span style="color:${C.muted}">Arc executes USDC transfers; Sui infrastructure belongs only to the separate Morse / Walrus memory path.</span><span style="color:${C.muted}">github.com/shane2512/Said-No</span></div>`,
   `.grow{display:flex;gap:44px}
 .row{display:flex;gap:14px}
 .tile{background:#f0f0ee;color:#0e0e0e;width:190px;height:228px;padding:22px 18px;display:flex;flex-direction:column;justify-content:space-between;position:relative}
@@ -142,27 +142,27 @@ const flow = page(
 <div class="abs label" style="right:96px;top:90px">Said-No · User flow</div>
 
 <div class="abs" style="left:96px;top:190px;width:1728px;display:flex;align-items:stretch;justify-content:space-between">
-  ${step("01", "Connect", "Your own Sui wallet, on testnet or mainnet. The server holds no spending key.")}${arrow}
-  ${step("02", "Sign in", "Sign a message once. It moves no funds. It unlocks your memories only.")}${arrow}
-  ${step("03", "Enter a send", "Recipient and amount. Nothing is sent yet.")}${arrow}
-  ${step("04", "Gather evidence", "<b>Tatum gRPC</b>: balance, your history, dry run.<br><b>Walrus Memory</b>: your past refusals, recalled.", true)}
+  ${step("01", "Connect", "Connect an EVM wallet. Arc is the payment network; the server never receives its key.")}${arrow}
+  ${step("02", "Sign in", "Sign a message once. It moves no funds and unlocks your wallet's memories only.")}${arrow}
+  ${step("03", "Enter a send", "Enter an Arc USDC recipient and exact amount. Nothing is sent yet.")}${arrow}
+  ${step("04", "Gather evidence", "<b>Arc</b>: transfer facts and a dry run.<br><b>Morse / Walrus</b>: your own saved decision memories.", true)}
 </div>
 
 <div class="abs" style="left:96px;top:470px;width:1728px;display:flex;align-items:stretch;justify-content:space-between">
   <div class="st wide"><div class="n">05</div><div class="t">The engine decides</div>
     <div class="ladder"><span>NORMAL</span><span>REMINDER</span><span class="hl">REFLECTION</span><span>HOLD</span></div>
-    <div class="b">Fixed weights: recipient .35, amount .30, hour .20, history .15. If Tatum or Memory fails, the answer is at least Reflection. Your own reason is quoted back, with the counterfactual.</div>
-    <div class="b" style="margin-top:22px;padding-top:20px;border-top:1px solid ${C.line}"><b>Hold</b> needs a "never this address" memory, or two matching refusals at 0.85 or higher. Approvals count too: approve more than you refused, and the friction drops.</div></div>
+    <div class="b">A deterministic, explainable check combines transfer facts with your past decisions. Review the verdict and counterfactual before choosing.</div>
+    <div class="b" style="margin-top:22px;padding-top:20px;border-top:1px solid ${C.line}"><b>Every result is explainable.</b> See the contributing facts, then decide for yourself.</div></div>
   <div style="width:70px"></div>
   <div style="display:flex;flex-direction:column;gap:22px;flex:1">
-    <div class="st br"><div class="n">06A · Deny</div><div class="t">Say why</div><div class="b">Type your reason. It is saved to Walrus Memory in about 25 seconds, and the blob ID is your receipt.</div></div>
-    <div class="st br"><div class="n">06B · Proceed</div><div class="t">Wallet signs, Tatum broadcasts</div><div class="b">Server builds the transfer, <b>your wallet signs it</b>, Tatum sends it. Your approval is remembered too.</div></div>
+    <div class="st br"><div class="n">06A · Deny</div><div class="t">Say why</div><div class="b">Type your reason. The decision is saved as a wallet-bound memory through Morse and Walrus.</div></div>
+    <div class="st br"><div class="n">06B · Approve</div><div class="t">Your wallet signs</div><div class="b"><b>Your EVM wallet signs the Arc USDC transfer.</b> The server never holds its spending key.</div></div>
   </div>
 </div>
 
 <div class="abs" style="left:96px;right:96px;bottom:60px;border:1px dashed ${C.orange};padding:22px 28px;display:flex;justify-content:space-between;align-items:center">
-  <div style="font-size:24px"><span class="o">↺</span> The next time a similar send comes up, step 04 recalls what you saved in step 06.</div>
-  <div class="muted" style="font-size:16px;letter-spacing:.1em">FORGET OR OVERRIDE ANY MEMORY, ANY TIME</div>
+  <div style="font-size:24px"><span class="o">↺</span> The next similar send can recall what you saved before you sign.</div>
+  <div class="muted" style="font-size:16px;letter-spacing:.1em">WALLET-BOUND MEMORIES · FORGET OR OVERRIDE ANY TIME</div>
 </div>`,
   `.st{background:${C.panel};border:1px solid ${C.line};padding:26px 26px 28px;flex:1;position:relative}
 .st.hi{border-color:${C.orange}}

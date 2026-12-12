@@ -1,3 +1,4 @@
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
@@ -15,14 +16,24 @@ import {
   toPublisherCapId,
 } from "@arcadiasystems/morse-sdk";
 import { parseUsdcAmount } from "./arc-amount";
+import type { ArcNetwork } from "./arc-config";
 import type { Decision } from "./types";
 
 export const MORSE_DECISION_SCHEMA = 1;
+const MORSE_ENCRYPTION_FORMAT = "said-no-encrypted";
+const morseEncryptedRecordSchema = z.object({
+  format: z.literal(MORSE_ENCRYPTION_FORMAT),
+  version: z.literal(1),
+  algorithm: z.literal("AES-256-GCM"),
+  iv: z.string().min(1),
+  authTag: z.string().min(1),
+  ciphertext: z.string().min(1),
+}).strict();
 
 export const morseDecisionSchema = z.object({
   schemaVersion: z.literal(MORSE_DECISION_SCHEMA),
   applicationWalletAddress: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
-  chainId: z.literal(5_042_002),
+  chainId: z.union([z.literal(5_042_002), z.literal(5_042)]),
   decision: z.enum(["deny", "approve", "override", "delete"]),
   reason: z.string().min(1).max(500),
   recipient: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
@@ -71,29 +82,36 @@ export type MorseConfig = {
   enabled: boolean;
   network: "testnet" | "mainnet";
   privateKey: string;
+  encryptionKey: string;
   publicationId: string;
   publisherCapId: string;
   collectionName: string;
   timeoutMs: number;
 };
 
-export function getMorseConfig(env: Record<string, string | undefined> = process.env): MorseConfig {
-  const network = env.MORSE_NETWORK?.trim() || "testnet";
-  if (network !== "testnet" && network !== "mainnet") {
+export function getMorseConfig(
+  env: Record<string, string | undefined> = process.env,
+  network?: ArcNetwork,
+): MorseConfig {
+  const configuredNetwork = env.MORSE_NETWORK?.trim();
+  if (!network && configuredNetwork && configuredNetwork !== "testnet" && configuredNetwork !== "mainnet") {
     throw new Error("MORSE_NETWORK must be testnet or mainnet.");
   }
+  const selectedNetwork = network ?? (configuredNetwork === "mainnet" ? "mainnet" : "testnet");
   const timeout = env.MORSE_TIMEOUT_MS?.trim();
   const timeoutMs = timeout ? Number(timeout) : 60_000;
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 300_000) {
     throw new Error("MORSE_TIMEOUT_MS must be an integer from 1000 to 300000.");
   }
+  const prefix = selectedNetwork === "mainnet" ? "MORSE_MAINNET" : "MORSE";
   return {
-    enabled: env.MORSE_ENABLED === "true",
-    network,
-    privateKey: (env.MORSE_PRIVATE_KEY ?? "").trim(),
-    publicationId: (env.MORSE_PUBLICATION_ID ?? "").trim(),
-    publisherCapId: (env.MORSE_PUBLISHER_CAP_ID ?? "").trim(),
-    collectionName: (env.MORSE_COLLECTION_NAME ?? "decisions").trim() || "decisions",
+    enabled: env[`${prefix}_ENABLED`] === "true",
+    network: selectedNetwork,
+    privateKey: (env[`${prefix}_PRIVATE_KEY`] ?? "").trim(),
+    encryptionKey: (env[`${prefix}_ENCRYPTION_KEY`] ?? "").trim(),
+    publicationId: (env[`${prefix}_PUBLICATION_ID`] ?? "").trim(),
+    publisherCapId: (env[`${prefix}_PUBLISHER_CAP_ID`] ?? "").trim(),
+    collectionName: (env[`${prefix}_COLLECTION_NAME`] ?? "decisions").trim() || "decisions",
     timeoutMs,
   };
 }
@@ -102,6 +120,74 @@ export function validateMorseDecision(payload: unknown): MorseDecisionPayload {
   const parsed = morseDecisionSchema.safeParse(payload);
   if (!parsed.success) throw new Error("Invalid Morse decision payload.");
   return parsed.data;
+}
+
+function morseEncryptionKeyBytes(value: string): Buffer {
+  const key = Buffer.from(value, "base64url");
+  if (key.length !== 32 || key.toString("base64url") !== value) {
+    throw new Error("Morse encryption keys must be 32 bytes encoded as base64url.");
+  }
+  return key;
+}
+
+export function isEncryptedMorseRecord(value: unknown): boolean {
+  return typeof value === "object" && value !== null && "format" in value &&
+    value.format === MORSE_ENCRYPTION_FORMAT;
+}
+
+export function encryptMorseDecision(
+  payload: MorseDecisionPayload,
+  encryptionKey: string,
+  network: ArcNetwork,
+): string {
+  const valid = validateMorseDecision(payload);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", morseEncryptionKeyBytes(encryptionKey), iv);
+  cipher.setAAD(Buffer.from(`said-no:morse:v1:${network}`));
+  const encrypted = Buffer.concat([
+    cipher.update(JSON.stringify(valid), "utf8"),
+    cipher.final(),
+  ]);
+  return JSON.stringify({
+    format: MORSE_ENCRYPTION_FORMAT,
+    version: 1,
+    algorithm: "AES-256-GCM",
+    iv: iv.toString("base64url"),
+    authTag: cipher.getAuthTag().toString("base64url"),
+    ciphertext: encrypted.toString("base64url"),
+  });
+}
+
+export function decryptMorseDecision(
+  record: unknown,
+  encryptionKey: string,
+  network: ArcNetwork,
+): MorseDecisionPayload {
+  const parsed = morseEncryptedRecordSchema.safeParse(record);
+  if (!parsed.success) throw new Error("Invalid encrypted Morse decision record.");
+  const iv = Buffer.from(parsed.data.iv, "base64url");
+  const authTag = Buffer.from(parsed.data.authTag, "base64url");
+  if (iv.length !== 12 || authTag.length !== 16) {
+    throw new Error("Invalid encrypted Morse decision parameters.");
+  }
+  const decipher = createDecipheriv("aes-256-gcm", morseEncryptionKeyBytes(encryptionKey), iv);
+  decipher.setAAD(Buffer.from(`said-no:morse:v1:${network}`));
+  decipher.setAuthTag(authTag);
+  const plaintext = Buffer.concat([
+    decipher.update(Buffer.from(parsed.data.ciphertext, "base64url")),
+    decipher.final(),
+  ]).toString("utf8");
+  return validateMorseDecision(JSON.parse(plaintext));
+}
+
+export function decodeMorseDecisionRecord(
+  record: unknown,
+  encryptionKey: string,
+  network: ArcNetwork,
+): MorseDecisionPayload {
+  return isEncryptedMorseRecord(record)
+    ? decryptMorseDecision(record, encryptionKey, network)
+    : validateMorseDecision(record);
 }
 
 function walrusReadUrl(network: "testnet" | "mainnet", blobId: string): string {
@@ -182,9 +268,13 @@ export class LiveMorseRepository implements MorseRepository {
 
   constructor(config: MorseConfig) {
     if (!config.enabled) throw new Error("Morse live integration is disabled.");
-    if (!config.privateKey) throw new Error("MORSE_PRIVATE_KEY is required for live Morse writes.");
+    if (!config.privateKey) throw new Error(`${config.network === "mainnet" ? "MORSE_MAINNET_PRIVATE_KEY" : "MORSE_PRIVATE_KEY"} is required for live Morse writes.`);
+    const encryptionKeyName = config.network === "mainnet" ? "MORSE_MAINNET_ENCRYPTION_KEY" : "MORSE_ENCRYPTION_KEY";
+    if (!config.encryptionKey) throw new Error(`${encryptionKeyName} is required for encrypted Morse storage.`);
+    morseEncryptionKeyBytes(config.encryptionKey);
     if (!config.publicationId || !config.publisherCapId) {
-      throw new Error("MORSE_PUBLICATION_ID and MORSE_PUBLISHER_CAP_ID are required for live Morse writes.");
+      const prefix = config.network === "mainnet" ? "MORSE_MAINNET" : "MORSE";
+      throw new Error(`${prefix}_PUBLICATION_ID and ${prefix}_PUBLISHER_CAP_ID are required for live Morse writes.`);
     }
     this.config = config;
     this.morse = morseConfig({ network: config.network });
@@ -221,8 +311,8 @@ export class LiveMorseRepository implements MorseRepository {
           publicationId,
           publisherCapId,
           collectionName: this.config.collectionName,
-          name: `${valid.applicationWalletAddress}-${valid.requestId}`,
-          bytes: new TextEncoder().encode(JSON.stringify(valid)),
+          name: "said-no-decision",
+          bytes: new TextEncoder().encode(encryptMorseDecision(valid, this.config.encryptionKey, this.config.network)),
           contentType: "application/json",
           upload: { epochs: 3, deletable: true },
         }),
@@ -263,11 +353,23 @@ export class LiveMorseRepository implements MorseRepository {
           this.walrusReader.readBlobRef(revision.blobRef),
           this.config.timeoutMs,
         );
-        let payload: MorseDecisionPayload;
+        let record: unknown;
         try {
-          payload = validateMorseDecision(JSON.parse(new TextDecoder().decode(bytes)));
+          record = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
         } catch {
           continue;
+        }
+        let payload: MorseDecisionPayload;
+        if (isEncryptedMorseRecord(record)) {
+          try {
+            payload = decryptMorseDecision(record, this.config.encryptionKey, this.config.network);
+          } catch {
+            throw new Error("Could not decrypt an encrypted Morse decision. Check the network encryption key.");
+          }
+        } else {
+          const legacy = morseDecisionSchema.safeParse(record);
+          if (!legacy.success) continue;
+          payload = legacy.data;
         }
         if (payload.applicationWalletAddress.toLowerCase() !== normalized) continue;
         let blobId = "";
@@ -336,7 +438,7 @@ export type MorseMemLike = {
   }): Promise<{ results: { blob_id: string; text: string; distance: number; created_at?: string }[]; total: number }>;
 };
 
-export function createMorseMemLike(repository: MorseRepository, owner: string): MorseMemLike {
+export function createMorseMemLike(repository: MorseRepository, owner: string, chainId: 5_042 | 5_042_002 = 5_042_002): MorseMemLike {
   const PREFIX = "DECISION_JSON:";
 
   function payloadFromLegacy(text: string, requestId: string): MorseDecisionPayload {
@@ -359,7 +461,7 @@ export function createMorseMemLike(repository: MorseRepository, owner: string): 
     return validateMorseDecision({
       schemaVersion: MORSE_DECISION_SCHEMA,
       applicationWalletAddress: owner,
-      chainId: 5_042_002,
+      chainId,
       decision: decision.action,
       reason: decision.reason,
       recipient: decision.recipient,

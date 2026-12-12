@@ -36,6 +36,12 @@ describe("writesAllowed", () => {
     expect(writesAllowed({ NODE_ENV: "production" })).toBe(false);
     expect(writesAllowed({ NODE_ENV: "production", ALLOW_WRITES: "true" })).toBe(true);
   });
+
+  it("keeps Mainnet writes behind an independent opt-in", () => {
+    expect(writesAllowed({ NODE_ENV: "development", ALLOW_WRITES: "true" }, "mainnet")).toBe(false);
+    expect(writesAllowed({ NODE_ENV: "production", ALLOW_WRITES: "true" }, "mainnet")).toBe(false);
+    expect(writesAllowed({ NODE_ENV: "production", ALLOW_MAINNET_WRITES: "true" }, "mainnet")).toBe(true);
+  });
 });
 
 describe("sendGate", () => {

@@ -1,5 +1,5 @@
 import { createWalletClient, custom, numberToHex, type Address, type EIP1193Provider } from "viem";
-import { arcTestnet, assertArcChainId, getArcConfig, normalizeArcAddress, type ArcConfig } from "./arc-config";
+import { arcChain, assertArcChainId, getArcConfig, normalizeArcAddress, type ArcConfig } from "./arc-config";
 import { parseUsdcAmount } from "./arc-amount";
 import { readArcUsdcDecimals, simulateArcUsdcTransfer, type ArcPublicClient } from "./arc-client";
 
@@ -14,7 +14,7 @@ async function switchToArc(provider: EIP1193Provider, config: ArcConfig): Promis
     if (code !== 4902) throw error;
     await provider.request({ method: "wallet_addEthereumChain", params: [{
       chainId,
-      chainName: "Arc Testnet",
+      chainName: config.network === "mainnet" ? "Arc" : "Arc Testnet",
       nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
       rpcUrls: [config.rpcUrl],
       blockExplorerUrls: [config.explorerUrl],
@@ -34,7 +34,7 @@ export async function connectArcWallet(
   config: ArcConfig = getArcConfig(),
 ): Promise<{ client: ArcWalletClient; address: Address }> {
   await switchToArc(provider, config);
-  const client = createWalletClient({ chain: arcTestnet, transport: custom(provider) });
+  const client = createWalletClient({ chain: arcChain(config.network), transport: custom(provider) });
   const [address] = await client.requestAddresses();
   if (!address) throw new Error("Wallet did not provide an account.");
   return { client, address: normalizeArcAddress(address) };
@@ -74,6 +74,6 @@ export async function sendArcUsdc(
     functionName: "transfer",
     args: [to, units],
     account,
-    chain: arcTestnet,
+    chain: arcChain(config.network),
   });
 }

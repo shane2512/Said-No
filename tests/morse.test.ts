@@ -4,6 +4,9 @@ import {
   MorseTimeoutError,
   createFakeMorseRepository,
   createMorseMemLike,
+  decodeMorseDecisionRecord,
+  decryptMorseDecision,
+  encryptMorseDecision,
   getMorseConfig,
   validateMorseDecision,
   type MorseDecisionPayload,
@@ -50,6 +53,27 @@ describe("Morse decision payload", () => {
     expect(() => validateMorseDecision({ ...payload(), privateKey: "suiprivkey1secret" })).toThrow(/Invalid Morse/);
   });
 
+  it("accepts a mainnet-scoped decision record", () => {
+    expect(payload({ chainId: 5_042 })).toMatchObject({ chainId: 5_042 });
+  });
+
+  it("encrypts records with authenticated network scope and hides decision details", () => {
+    const key = Buffer.alloc(32, 7).toString("base64url");
+    const encrypted = encryptMorseDecision(payload(), key, "testnet");
+    expect(encrypted).not.toContain(walletA);
+    expect(encrypted).not.toContain("Too large for a new recipient.");
+    expect(decryptMorseDecision(JSON.parse(encrypted), key, "testnet")).toEqual(payload());
+    expect(() => decryptMorseDecision(JSON.parse(encrypted), key, "mainnet")).toThrow();
+
+    const tampered = JSON.parse(encrypted) as { ciphertext: string };
+    tampered.ciphertext = `${tampered.ciphertext[0] === "A" ? "B" : "A"}${tampered.ciphertext.slice(1)}`;
+    expect(() => decryptMorseDecision(tampered, key, "testnet")).toThrow();
+  });
+
+  it("continues to read pre-encryption plaintext records", () => {
+    expect(decodeMorseDecisionRecord(payload(), "", "testnet")).toEqual(payload());
+  });
+
   it("rejects invalid Arc transaction hashes", () => {
     expect(() => validateMorseDecision({ ...payload(), arcTransactionHash: "0x1234" })).toThrow(/Invalid Morse/);
   });
@@ -70,8 +94,9 @@ describe("Morse configuration", () => {
   it("defaults to disabled testnet and safe server-only values", () => {
     expect(getMorseConfig({})).toEqual({
       enabled: false,
-      network: "testtestnet".replace("testtestnet", "testnet"),
+      network: "testnet",
       privateKey: "",
+      encryptionKey: "",
       publicationId: "",
       publisherCapId: "",
       collectionName: "decisions",
@@ -82,6 +107,34 @@ describe("Morse configuration", () => {
   it("rejects unsupported networks and unsafe timeout values", () => {
     expect(() => getMorseConfig({ MORSE_NETWORK: "devnet" })).toThrow(/MORSE_NETWORK/);
     expect(() => getMorseConfig({ MORSE_TIMEOUT_MS: "100" })).toThrow(/MORSE_TIMEOUT_MS/);
+  });
+
+  it("uses separate mainnet credentials and never falls back to testnet publication data", () => {
+    expect(getMorseConfig({
+      MORSE_ENABLED: "true",
+      MORSE_PRIVATE_KEY: "testnet-key",
+      MORSE_PUBLICATION_ID: "testnet-publication",
+      MORSE_MAINNET_ENABLED: "true",
+      MORSE_ENCRYPTION_KEY: "testnet-encryption-key",
+    }, "mainnet")).toMatchObject({
+      enabled: true,
+      network: "mainnet",
+      privateKey: "",
+      encryptionKey: "",
+      publicationId: "",
+      publisherCapId: "",
+    });
+  });
+
+  it("selects a dedicated encryption key for each Morse network", () => {
+    expect(getMorseConfig({
+      MORSE_ENCRYPTION_KEY: "testnet-key",
+      MORSE_MAINNET_ENCRYPTION_KEY: "mainnet-key",
+    }, "mainnet").encryptionKey).toBe("mainnet-key");
+    expect(getMorseConfig({
+      MORSE_ENCRYPTION_KEY: "testnet-key",
+      MORSE_MAINNET_ENCRYPTION_KEY: "mainnet-key",
+    }, "testnet").encryptionKey).toBe("testnet-key");
   });
 });
 

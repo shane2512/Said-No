@@ -32,4 +32,11 @@ describe("getMemory per wallet", () => {
     expect(getMemory("0xa")).toBe(a);
     expect(getMemory("0xb")).not.toBe(a);
   });
+
+  it("keeps the same wallet's Testnet and Mainnet memories isolated", () => {
+    const testnet = getMemory("0xa", "testnet");
+    const mainnet = getMemory("0xa", "mainnet");
+    expect(mainnet).not.toBe(testnet);
+    expect(getMemory("0xa", "mainnet")).toBe(mainnet);
+  });
 });
