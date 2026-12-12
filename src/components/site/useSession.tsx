@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { signInMessage } from "@/lib/signin-message";
 import { setAuthToken } from "./api";
 import { stringToHex, type EIP1193Provider } from "viem";
-import { connectArcWallet, sendArcUsdc } from "@/lib/arc-wallet";
+import { connectArcAccount, connectArcWallet, sendArcUsdc } from "@/lib/arc-wallet";
 import { createArcPublicClient, waitForArcTransactionReceipt } from "@/lib/arc-client";
 import { ARC_MAINNET_CHAIN_ID, ARC_TESTNET_CHAIN_ID, arcTransactionUrl, getArcConfig, type ArcNetwork } from "@/lib/arc-config";
 
@@ -128,9 +128,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const ethereum = (window as unknown as { ethereum?: WalletProviderWithEvents }).ethereum;
       if (!ethereum) throw new Error("Install an EVM wallet such as MetaMask.");
-      const connected = await connectArcWallet(ethereum, getArcConfig({}, network));
+      const connectedAddress = await connectArcAccount(ethereum);
       setProvider(ethereum);
-      setAddress(connected.address);
+      setAddress(connectedAddress);
       setAuthToken(null);
       setSignedAs(null);
       return true;
