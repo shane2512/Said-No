@@ -7,17 +7,19 @@ import {
   createPublication,
   morseConfig,
 } from "@arcadiasystems/morse-sdk";
+import { morseSignerKeyName } from "../src/lib/morse-signer-config.mjs";
+
+const network = process.env.MORSE_NETWORK?.trim() === "mainnet" ? "mainnet" : "testnet";
+const signerKeyName = morseSignerKeyName(process.env, network);
 
 async function main(): Promise<void> {
-  const configuredNetwork = process.env.MORSE_NETWORK?.trim();
-  const network = configuredNetwork === "mainnet" ? "mainnet" : "testnet";
   const prefix = network === "mainnet" ? "MORSE_MAINNET" : "MORSE";
-  const privateKey = (process.env[`${prefix}_PRIVATE_KEY`] ?? "").trim();
+  const privateKey = (process.env[signerKeyName] ?? "").trim();
   const publicationId = (process.env[`${prefix}_PUBLICATION_ID`] ?? "").trim();
   const publisherCapId = (process.env[`${prefix}_PUBLISHER_CAP_ID`] ?? "").trim();
   const collectionName = (process.env[`${prefix}_COLLECTION_NAME`] ?? "decisions").trim() || "decisions";
 
-  if (!privateKey) throw new Error(`Set ${prefix}_PRIVATE_KEY to a server-only suiprivkey1... Bech32 key.`);
+  if (!privateKey) throw new Error(`Set ${signerKeyName} to a server-only suiprivkey1... Bech32 key.`);
 
   const config = morseConfig({ network });
   const client = new SuiGrpcClient({ network, baseUrl: config.rpcUrl });
@@ -53,7 +55,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  const privateKey = process.env.MORSE_MAINNET_PRIVATE_KEY ?? process.env.MORSE_PRIVATE_KEY ?? "";
+  const privateKey = process.env[signerKeyName]?.trim() ?? "";
   const message = error instanceof Error ? error.message : String(error);
   const redacted = privateKey ? message.replaceAll(privateKey, "[redacted signer]") : message;
   console.error(redacted.replace(/suiprivkey1[0-9a-z]+/gi, "[redacted signer]"));

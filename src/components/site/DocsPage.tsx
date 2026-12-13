@@ -18,8 +18,14 @@ export default function DocsPage() {
         <article className="doc" style={{ gridColumn: "span 4" }}>
           <section>
             <h2>What it is</h2>
-            <p>Said-No is a personal consent firewall for Arc USDC transfers. Select Arc Testnet or Arc Mainnet from the shared network control; Mainnet transfers use real USDC and require a separate deployment opt-in. Before a transfer is signed, the app evaluates the recipient, exact amount, timing, history and the user's previous decisions.</p>
+            <p>Said-No is a personal consent firewall for Arc USDC transfers. Select Arc Testnet or Arc Mainnet from the shared network control. Mainnet transfers use real USDC and require a separate deployment opt-in. Before a transfer is signed, the app evaluates the recipient, exact amount, timing, history and the user's previous decisions.</p>
             <p>Arc is the payment chain. Morse/Walrus is the decision-memory layer. The Morse server signer is separate from the user's Arc wallet.</p>
+          </section>
+          <section>
+            <h2>Network status</h2>
+            <p><strong>Mainnet memory verified.</strong> Said-No saved a refusal, Walrus certified the blob, and Morse created entry <code>0</code> in the <code>decisions</code> collection. <a href="https://walruscan.com/mainnet/blob/G3mWtxWJMQ39onRblaDIpOhI1GHlv7XZVXntsGDJ3S8">View the Walrus receipt</a>.</p>
+            <p>An Arc Mainnet check successfully simulated a transfer without signing or broadcasting it. Memory writes and live Arc execution are enabled independently by each deployment.</p>
+            <p>The tested Testnet blob registered but did not reach certification quorum. With Testnet relay recovery configured, a pending save can resume using the same registration.</p>
           </section>
           <section>
             <h2>Architecture</h2>
@@ -34,7 +40,7 @@ Arc Testnet 5042002 | Arc Mainnet 5042
 
 Morse/Walrus
   server-only Morse SDK signer
-  addEntryFromBytes + HttpAggregatorReadAdapter
+  encrypted blob -> Walrus certification -> Morse entry
   per-wallet namespace and request-ID idempotency`}</pre>
           </section>
           <section>
@@ -54,10 +60,10 @@ Morse/Walrus
             <table>
               <thead><tr><th>Route</th><th>Purpose</th></tr></thead>
               <tbody>
-                <tr><td><code>GET /api/status?network=mainnet</code></td><td>Selected Arc and Morse execution state; no secrets.</td></tr>
+                <tr><td><code>GET /api/status?network=mainnet</code></td><td>Selected network, memory backend, write gate and Arc execution gate.</td></tr>
                 <tr><td><code>POST /api/session</code></td><td>Verify an EVM wallet personal-sign message and issue a session token.</td></tr>
                 <tr><td><code>POST /api/check</code></td><td>Arc facts and deterministic consent verdict for the supplied network.</td></tr>
-                <tr><td><code>POST /api/decide</code></td><td>Store or forget a per-wallet, per-network Morse/Walrus decision.</td></tr>
+                <tr><td><code>POST /api/decide</code></td><td>Save a decision or forget a memory for the signed-in wallet and selected network. A pending save has no confirmed blob receipt.</td></tr>
                 <tr><td><code>POST /api/build</code></td><td>Recheck and gate an Arc USDC transfer.</td></tr>
                 <tr><td><code>POST /api/broadcast</code></td><td>Return a receipt/Arc explorer link for a wallet-produced transaction hash.</td></tr>
                 <tr><td><code>GET /api/memories</code></td><td>Read only the signed-in wallet's Morse memories.</td></tr>
@@ -68,8 +74,8 @@ Morse/Walrus
           <section>
             <h2>Official configuration</h2>
             <ul>
-              <li>Arc Testnet chain ID: <code>5042002</code>; RPC: <a href="https://rpc.testnet.arc.io">https://rpc.testnet.arc.io</a>; explorer: <a href="https://explorer.testnet.arc.io">https://explorer.testnet.arc.io</a></li>
-              <li>Arc Mainnet chain ID: <code>5042</code>; RPC: <a href="https://rpc.mainnet.arc.io">https://rpc.mainnet.arc.io</a>; explorer: <a href="https://explorer.arc.io">https://explorer.arc.io</a></li>
+              <li>Arc Testnet uses chain ID <code>5042002</code>. <a href="https://rpc.testnet.arc.io">RPC</a> · <a href="https://explorer.testnet.arc.io">Explorer</a></li>
+              <li>Arc Mainnet uses chain ID <code>5042</code>. <a href="https://rpc.mainnet.arc.io">RPC</a> · <a href="https://explorer.arc.io">Explorer</a></li>
               <li>USDC interface: <code>0x3600000000000000000000000000000000000000</code></li>
               <li>Morse SDK: <a href="https://docs.morsecms.xyz/quick-start-sdk.html">official quick start</a></li>
               <li>Morse CLI: <a href="https://docs.morsecms.xyz/quick-start-cli.html">official CLI setup</a></li>
@@ -80,12 +86,12 @@ Morse/Walrus
             <ul>
               <li>USDC ERC-20 uses 6 decimals; this is distinct from Arc native-gas precision.</li>
               <li>Morse/Walrus testnet data and object IDs can reset.</li>
-              <li>Mainnet memory uses separate Morse credentials/publication and is never mixed with Testnet memory.</li>
+              <li>Mainnet memory uses its own Morse publication and encryption key.</li>
               <li>New Morse decision payloads use AES-256-GCM before upload. The server holds network-specific encryption keys; losing a key makes those memories unreadable.</li>
+              <li>Both networks use their official Walrus upload relay by default. The signer needs SUI for gas and any relay tip, plus WAL for storage. Testnet can also use Mysten's official publisher.</li>
               <li>Older plaintext Morse records remain publicly readable on Walrus. App-level deletion does not guarantee removal of already published data.</li>
               <li>The server never holds the Arc wallet spending key.</li>
               <li>The Morse private key is server-only and must never use a <code>NEXT_PUBLIC_</code> prefix.</li>
-              <li>Live wallet transactions and live Morse writes require credentials/faucet availability.</li>
             </ul>
           </section>
         </article>

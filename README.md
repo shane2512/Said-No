@@ -8,7 +8,7 @@
 
 [Live demo](https://said-no.live) · [Memory Lab](https://said-no.live/lab) · [Docs](https://said-no.live/docs) · [Blog post](docs/blog-post.md)
 
-![Tests](https://img.shields.io/badge/tests-154%20passing-2ea44f) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6) ![Network](https://img.shields.io/badge/Arc-Testnet%20%2B%20gated%20Mainnet-4DA2FF) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
+![Tests](https://img.shields.io/badge/tests-186%20passing-2ea44f) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6) ![Network](https://img.shields.io/badge/Arc-Testnet%20%2B%20gated%20Mainnet-4DA2FF) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 </div>
 
@@ -176,13 +176,27 @@ The next similar check can recall what you saved.
 
 ## Walrus Memory writes on mainnet
 
-Arc Mainnet sending and Morse Mainnet memory writes use separate credentials
-and independent opt-in gates. Mainnet memories use their own Morse publication
-and encryption key; they never fall back to Testnet memories.
+**Mainnet refusal storage is verified.** A refusal saved from Said-No on
+December 13, 2026 was certified on Walrus Mainnet and matched to Morse entry
+`0` in the `decisions` collection. The [Walrus receipt](https://walruscan.com/mainnet/blob/G3mWtxWJMQ39onRblaDIpOhI1GHlv7XZVXntsGDJ3S8)
+identifies the stored blob.
 
-No current Arc Mainnet transfer, Morse Mainnet publication or memory receipt is
-claimed here without verified evidence. Historical Sui/Tatum records from the
-previous implementation are retained in [`docs/archive/`](docs/archive/).
+An Arc Mainnet check returned a successful unsigned simulation. A live Arc
+USDC transfer was outside that verification. Arc execution and Mainnet memory
+writes have independent opt-in gates.
+
+Testnet registration succeeded, but the tested blob remained uncertified.
+The Testnet relay can resume an existing registration when a recovery directory
+is configured. The app reports a pending save until certification and Morse
+entry creation are confirmed.
+
+For production, use the same Mainnet encryption key as the existing collection
+and a server-side signer that holds its publisher cap. Set
+`MORSE_MAINNET_ENABLED=true` and `ALLOW_MAINNET_WRITES=true` when you intend to
+enable server-funded Mainnet memory writes. Configure a relay tip limit suitable
+for your deployment and deploy the updated code after changing Production
+environment variables. Keep `ALLOW_ARC_MAINNET_EXECUTE=false` for a memory-only
+deployment.
 
 ## Getting started
 
@@ -233,11 +247,15 @@ pnpm build
 | `MORSE_PUBLISHER_CAP_ID` | for Testnet writes | Testnet publication capability. |
 | `MORSE_ENABLED` | no | Enables the Testnet Morse backend. Defaults off. |
 | `MORSE_ENCRYPTION_KEY` | for Testnet writes | Independent 32-byte base64url encryption key. |
-| `MORSE_MAINNET_PRIVATE_KEY` | for Mainnet writes | Separate server-only Mainnet Morse signer key. |
+| `MORSE_MAINNET_PRIVATE_KEY` | for Mainnet writes by default | Server-only Mainnet Morse signer key. |
+| `MORSE_MAINNET_USE_TESTNET_SIGNER` | no | Explicitly selects `MORSE_PRIVATE_KEY` as the Mainnet signer. Defaults off. |
 | `MORSE_MAINNET_PUBLICATION_ID` | for Mainnet writes | Mainnet Morse publication. |
 | `MORSE_MAINNET_PUBLISHER_CAP_ID` | for Mainnet writes | Mainnet publication capability. |
 | `MORSE_MAINNET_ENABLED` | no | Enables the Mainnet Morse backend. Defaults off. |
 | `MORSE_MAINNET_ENCRYPTION_KEY` | for Mainnet writes | Separate 32-byte base64url encryption key. |
+| `MORSE_MAINNET_MAX_RELAY_TIP_MIST` | no | Per-upload Mainnet relay tip cap in MIST. Defaults to `100000`. |
+| `MORSE_TESTNET_RECOVERY_DIR` | no | Persistent checkpoint directory for the single-server Testnet relay flow. The Testnet launcher supplies a local default. |
+| `MORSE_TESTNET_USE_PUBLISHER` | no | Opts into Mysten's Testnet publisher instead of the relay. Defaults off. |
 | `MORSE_TIMEOUT_MS` | no | Morse operation timeout. Defaults to `60000`. |
 | `SESSION_SECRET` | production | HMAC secret for wallet sessions. |
 | `MEMORY_BACKEND` | no | `local` keeps decisions in process instead of Walrus. |
@@ -245,6 +263,10 @@ pnpm build
 Copy `.env.example` and fill only the integrations you need. Never prefix a
 Morse key or encryption key with `NEXT_PUBLIC_`, commit it, log it or return it
 in an API response. Never reuse the Testnet encryption key for Mainnet.
+Testnet and Mainnet writes use their respective official Walrus upload relays.
+The signer needs SUI for gas and any relay tip, plus WAL for storage.
+Set `MORSE_TESTNET_USE_PUBLISHER=true` to use Mysten's official Testnet publisher
+for blob certification. The Morse signer still pays Sui gas to create the entry.
 
 ## API
 
@@ -307,7 +329,7 @@ pnpm build
   deletion does not guarantee their removal.
 - **Fails closed.** Missing chain facts or memory do not produce a quiet
   `normal` verdict.
-- **Sign-in tokens** are HMAC-signed, expire and are bound to one wallet.
+- **Sign-in tokens** are HMAC-signed, expire and are bound to one wallet and network.
 - **Rate limiting** applies to API routes.
 - **Secrets** stay server-side and are never printed by setup scripts.
 
@@ -315,10 +337,10 @@ pnpm build
 
 - Arc Mainnet uses real USDC. Keep sending disabled until you have deliberately
   configured and tested the required gates with a disposable wallet.
-- No live Arc transaction or Morse receipt is claimed for the current port
-  without independently verified evidence.
-- Morse/Walrus testnet data can reset. Mainnet memories use a separate
-  publication and do not inherit Testnet records.
+- Live Mainnet memory storage was verified from the local app. Production
+  availability depends on its deployed build and environment configuration.
+- Testnet data can reset. Mainnet memories use a separate publication and
+  encryption key.
 - Said-No adds context and friction. It cannot stop a determined user and is
   not financial advice.
 - App-level memory deletion does not guarantee removal of data already
@@ -328,8 +350,7 @@ pnpm build
 
 Ideas, not promises:
 
-- Verify an end-to-end Arc Mainnet transfer and encrypted Morse receipt with
-  disposable credentials.
+- Verify a live Arc Mainnet transfer with a dedicated wallet.
 - Add safe export and import for a wallet's decision memories.
 - Improve memory key rotation and migration guidance.
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { emptyMemory, getArcRuntime, getMemory } from "@/lib/runtime";
 import { requestOwner } from "@/lib/session";
 import { checkSend } from "@/lib/service";
+import { parseUsdcAmount } from "@/lib/arc-amount";
 
 import { createLimiter, limited } from "@/lib/ratelimit";
 
@@ -25,13 +26,18 @@ export async function POST(req: Request) {
   if (!parsed.success) return Response.json({ error: "invalid input" }, { status: 400 });
   const { sender, recipient, amount, hour, note } = parsed.data;
   const network = parsed.data.network ?? "testnet";
+  const displayAmount = amount.toString();
+  let units: bigint;
   try {
-    const displayAmount = typeof amount === "number" ? amount.toString() : amount;
-    const { parseUsdcAmount } = await import("@/lib/arc-amount");
-    const units = parseUsdcAmount(displayAmount);
+    units = parseUsdcAmount(displayAmount);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Enter a valid USDC amount.";
+    return Response.json({ error: "invalid USDC amount", detail }, { status: 400 });
+  }
+  try {
     const numericAmount = Number(displayAmount);
     if (!Number.isFinite(numericAmount)) return Response.json({ error: "invalid USDC amount" }, { status: 400 });
-    const owner = requestOwner(req);
+    const owner = requestOwner(req, network);
     const rt = getArcRuntime(network);
     const result = await checkSend(
       { sender, recipient, amount: numericAmount, note },

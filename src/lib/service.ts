@@ -139,11 +139,11 @@ export type DecisionRequest = Pick<
 export async function recordDecision(
   req: DecisionRequest,
   deps: { mem: MemLike; now: () => number; newId: () => string },
-): Promise<{ id: string; jobId: string } | { id: string; retry: true }> {
+): Promise<{ id: string; jobId: string; blobId?: string } | { id: string; retry: true }> {
   const id = req.id ?? deps.newId();
   const decision: Decision = { ...req, id, ts: deps.now() };
   const saved = await saveDecision(decision, { mem: deps.mem });
-  return "retry" in saved ? { id, retry: true } : { id, jobId: saved.jobId };
+  return { id, ...saved };
 }
 
 /** Execution is off unless explicitly enabled, so a public visitor can never spend. */

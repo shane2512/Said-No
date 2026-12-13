@@ -1,11 +1,10 @@
-import { parseAbiItem, type PublicClient } from "viem";
+import type { PublicClient } from "viem";
 import { formatUsdcAmount } from "./arc-amount";
 import { parseUsdcAmount } from "./arc-amount";
 import { getArcConfig, normalizeArcAddress, type ArcConfig } from "./arc-config";
-import { createArcPublicClient, readArcUsdcBalance, simulateArcUsdcTransfer, type ArcPublicClient } from "./arc-client";
+import { arcUsdcTransferEvent, createArcPublicClient, readArcUsdcBalance, simulateArcUsdcTransfer, type ArcPublicClient } from "./arc-client";
 import type { ChainSource } from "./chain-types";
 
-const transferEvent = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
 const HISTORY_LOOKBACK_BLOCKS = 50_000n;
 const LOG_QUERY_BLOCKS = 5_000n;
 
@@ -37,7 +36,7 @@ export function createArcChainSource(
           : fromBlock;
         const chunkLogs = await client.getLogs({
           address: config.usdcAddress,
-          event: transferEvent,
+          event: arcUsdcTransferEvent,
           args: { from: normalized },
           fromBlock: chunkFromBlock,
           toBlock,

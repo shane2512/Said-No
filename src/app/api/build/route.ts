@@ -34,7 +34,7 @@ export async function POST(req: Request) {
     const displayAmount = typeof amount === "number" ? amount.toString() : amount;
     const units = parseUsdcAmount(displayAmount);
     const numericAmount = Number(displayAmount);
-    const owner = requestOwner(req);
+    const owner = requestOwner(req, network);
     const rt = getArcRuntime(network);
     // The browser's earlier verdict is not trusted: check again before offering anything to sign.
     const check = await checkSend(

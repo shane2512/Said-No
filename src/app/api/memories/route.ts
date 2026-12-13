@@ -16,7 +16,7 @@ export async function GET(req: Request) {
     return Response.json({ error: "invalid network" }, { status: 400 });
   }
   const network = requested === "mainnet" ? "mainnet" : "testnet";
-  const owner = requestOwner(req);
+  const owner = requestOwner(req, network);
   if (!owner) return Response.json({ decisions: [], ignored: 0, realCount: 0, realHidden: false, signedIn: false });
   try {
     const { decisions, ignored } = await loadDecisions({ mem: getMemory(owner, network) });

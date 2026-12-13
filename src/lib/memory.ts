@@ -6,7 +6,7 @@ const PREFIX = "DECISION_JSON:";
 
 /** The subset of the Walrus Memory SDK this app uses; lets tests inject a fake. */
 export type MemLike = {
-  remember(text: string, namespace?: string): Promise<{ job_id: string; status?: string }>;
+  remember(text: string, namespace?: string): Promise<{ job_id: string; status?: string; blob_id?: string }>;
   waitForRememberJob(jobId: string): Promise<{ blob_id: string }>;
   recall(params: {
     query: string;
@@ -48,23 +48,25 @@ const isRateLimited = (e: unknown) =>
   (e as Error)?.name === "MemWalRateLimitedError" || (e as { status?: number })?.status === 429;
 
 /** Decision ids already accepted by a given memory client, so a repeated click never double-writes. */
-const accepted = new WeakMap<MemLike, Map<string, string>>();
+type DecisionSave = { jobId: string; blobId?: string };
+const accepted = new WeakMap<MemLike, Map<string, DecisionSave>>();
 
 export async function saveDecision(
   d: Decision,
   deps: { mem: MemLike },
-): Promise<{ jobId: string } | { retry: true }> {
-  const seen = accepted.get(deps.mem) ?? new Map<string, string>();
+): Promise<DecisionSave | { retry: true }> {
+  const seen = accepted.get(deps.mem) ?? new Map<string, DecisionSave>();
   accepted.set(deps.mem, seen);
   const existing = seen.get(d.id);
-  if (existing) return { jobId: existing };
+  if (existing) return existing;
 
   const { blobId: _omit, ...payload } = d;
   const text = `${d.action} ${d.amount} to ${d.recipient}: ${d.reason}\n${PREFIX}${JSON.stringify(payload)}`;
   try {
-    const { job_id } = await deps.mem.remember(text);
-    seen.set(d.id, job_id);
-    return { jobId: job_id };
+    const { job_id, blob_id } = await deps.mem.remember(text);
+    const result = blob_id ? { jobId: job_id, blobId: blob_id } : { jobId: job_id };
+    seen.set(d.id, result);
+    return result;
   } catch (e) {
     if (isRateLimited(e)) return { retry: true };
     throw e;

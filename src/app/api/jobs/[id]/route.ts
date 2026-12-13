@@ -6,13 +6,13 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const owner = requestOwner(req);
-  if (!owner) return Response.json({ error: "Sign in first." }, { status: 401 });
   const requested = new URL(req.url).searchParams.get("network");
   if (requested && requested !== "testnet" && requested !== "mainnet") {
     return Response.json({ error: "invalid network" }, { status: 400 });
   }
   const network = requested === "mainnet" ? "mainnet" : "testnet";
+  const owner = requestOwner(req, network);
+  if (!owner) return Response.json({ error: "Sign in first." }, { status: 401 });
   const { id } = await ctx.params;
   try {
     return Response.json(await finishDecision(id, { mem: getMemory(owner, network) }));

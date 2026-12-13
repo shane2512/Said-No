@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { encodeAbiParameters, encodeEventTopics, numberToHex, type EIP1193Provider, type TransactionReceipt } from "viem";
+import { arcUsdcTransferEvent, confirmArcUsdcTransfer, type ArcPublicClient } from "@/lib/arc-client";
+import { connectArcWallet, sendArcUsdc, type ArcWalletClient } from "@/lib/arc-wallet";
+import { listInjectedWallets, parseEip6963Announcement } from "@/lib/wallet-discovery";
 import {
   ARC_TESTNET_CHAIN_ID,
   ARC_MAINNET_CHAIN_ID,
@@ -131,5 +135,116 @@ describe("exact 6-decimal USDC amounts", () => {
     expect(formatUsdcAmount(100000000000000000000123456n)).toBe("100000000000000000000.123456");
     expect(formatUsdcAmount(5_000_000n)).toBe("5");
     expect(() => formatUsdcAmount(-1n)).toThrow(/negative/);
+  });
+});
+
+describe("Arc wallet connection", () => {
+  const config = getArcConfig();
+  const chainId = numberToHex(config.chainId);
+  const address = `0x${"1".repeat(40)}`;
+
+  it("connects without requesting a network switch when the wallet is already on Arc", async () => {
+    const request = vi.fn(async ({ method }: { method: string }) => {
+      if (method === "eth_chainId") return chainId;
+      if (method === "eth_requestAccounts") return [address];
+      throw new Error(`Request method ${method} is not supported`);
+    });
+    const provider = { request } as unknown as EIP1193Provider;
+    await expect(connectArcWallet(provider, config)).resolves.toMatchObject({ address });
+    expect(request.mock.calls.map(([call]) => call.method)).toEqual(["eth_chainId", "eth_requestAccounts"]);
+  });
+
+  it("asks for a manual switch when the wallet lacks the switch method", async () => {
+    const request = vi.fn(async ({ method }: { method: string }) => {
+      if (method === "eth_chainId") return "0x1";
+      throw new Error(`Request method ${method} is not supported`);
+    });
+    await expect(connectArcWallet({ request } as unknown as EIP1193Provider, config))
+      .rejects.toThrow("Select Arc Testnet (chain ID 5042002) in your wallet");
+    expect(request).not.toHaveBeenCalledWith(expect.objectContaining({ method: "eth_requestAccounts" }));
+  });
+
+  it("refuses to connect when the provider cannot report its chain", async () => {
+    const request = vi.fn().mockRejectedValue(new Error("Request method eth_chainId is not supported"));
+    await expect(connectArcWallet({ request } as unknown as EIP1193Provider, config))
+      .rejects.toThrow(/cannot report its EVM network/);
+    expect(request.mock.calls).toEqual([[{ method: "eth_chainId" }]]);
+  });
+
+  it("offers announced wallets alongside a legacy provider without duplicating an announcement", () => {
+    const metaMask = { request: vi.fn(), isMetaMask: true };
+    const rabby = { request: vi.fn(), isRabby: true };
+    const announcement = parseEip6963Announcement({
+      info: { uuid: "metamask-injected", name: "MetaMask" },
+      provider: metaMask,
+    });
+    expect(announcement).not.toBeNull();
+    expect(listInjectedWallets([announcement!], { request: vi.fn(), providers: [metaMask, rabby] }))
+      .toMatchObject([{ name: "MetaMask", provider: metaMask }, { name: "Rabby", provider: rabby }]);
+  });
+});
+
+describe("Arc USDC confirmation", () => {
+  const config = getArcConfig();
+  const hash = `0x${"a".repeat(64)}` as const;
+  const replacement = `0x${"b".repeat(64)}` as const;
+  const sender = `0x${"1".repeat(40)}` as const;
+  const recipient = `0x${"2".repeat(40)}` as const;
+  const units = 100_000n;
+  const transfer = { sender, recipient, units };
+
+  function withReceipt(status: TransactionReceipt["status"], hasExpectedTransfer = false) {
+    const log = {
+      address: config.usdcAddress,
+      topics: encodeEventTopics({ abi: [arcUsdcTransferEvent], eventName: "Transfer", args: { from: sender, to: recipient } }),
+      data: encodeAbiParameters([{ type: "uint256" }], [units]),
+    };
+    const receipt = { status, transactionHash: replacement, logs: hasExpectedTransfer ? [log] : [] };
+    return { waitForTransactionReceipt: vi.fn().mockResolvedValue(receipt) } as unknown as ArcPublicClient;
+  }
+
+  it("accepts the confirmed replacement hash when the expected transfer occurred", async () => {
+    await expect(confirmArcUsdcTransfer(withReceipt("success", true), hash, transfer, config))
+      .resolves.toMatchObject({ transactionHash: replacement });
+  });
+
+  it("rejects reverts and successful transactions without the expected transfer", async () => {
+    await expect(confirmArcUsdcTransfer(withReceipt("reverted"), hash, transfer, config))
+      .rejects.toThrow(/payment reverted/);
+    await expect(confirmArcUsdcTransfer(withReceipt("success"), hash, transfer, config))
+      .rejects.toThrow(/did not contain the requested USDC transfer/);
+  });
+
+  it("keeps the submitted hash available when the receipt cannot be retrieved", async () => {
+    const client = {
+      waitForTransactionReceipt: vi.fn().mockRejectedValue(new Error("RPC unavailable")),
+    } as unknown as ArcPublicClient;
+    await expect(confirmArcUsdcTransfer(client, hash, transfer, config))
+      .rejects.toThrow(arcTransactionUrl(hash, config));
+  });
+
+  it("simulates before using the connected wallet, then verifies the submitted payment", async () => {
+    const simulateContract = vi.fn().mockResolvedValue({ result: true });
+    const writeContract = vi.fn().mockResolvedValue(hash);
+    const wallet = {
+      getChainId: vi.fn().mockResolvedValue(config.chainId),
+      getAddresses: vi.fn().mockResolvedValue([sender]),
+      writeContract,
+    } as unknown as ArcWalletClient;
+    const client = Object.assign(withReceipt("success", true), {
+      getChainId: vi.fn().mockResolvedValue(config.chainId),
+      readContract: vi.fn().mockResolvedValue(config.usdcDecimals),
+      simulateContract,
+    });
+
+    const submitted = await sendArcUsdc(wallet, client, sender, recipient, "0.10", config);
+    expect(writeContract).toHaveBeenCalledWith(expect.objectContaining({
+      account: sender,
+      address: config.usdcAddress,
+      args: [recipient, units],
+    }));
+    expect(simulateContract.mock.invocationCallOrder[0]).toBeLessThan(writeContract.mock.invocationCallOrder[0]!);
+    await expect(confirmArcUsdcTransfer(client, submitted, transfer, config))
+      .resolves.toMatchObject({ transactionHash: replacement });
   });
 });

@@ -17,8 +17,23 @@ Said-No is a personal consent checkpoint for ERC-20 USDC transfers:
   encrypted before upload; this is not end-to-end encryption from the server
   operator.
 
-The Arc and Morse network selectors, credentials and write/execute gates are
-independent. Mainnet memory never falls back to Testnet memory.
+The Arc execution and Morse write gates are independent. Morse uses separate
+publications and encryption keys by network. Mainnet can explicitly use the
+Testnet signer key if that same Sui address holds the Mainnet publisher cap.
+
+## Live verification
+
+- Mainnet memory was verified from the local app against Sui Mainnet and
+  Walrus Mainnet. The saved refusal matched Morse entry `0` in `decisions`.
+  [Walrus receipt](https://walruscan.com/mainnet/blob/G3mWtxWJMQ39onRblaDIpOhI1GHlv7XZVXntsGDJ3S8).
+- Arc Mainnet returned a successful unsigned simulation. No live transfer was
+  verified in this test.
+- Testnet registered the tested blob, but the blob remained uncertified.
+  Read-only committee checks observed signed confirmations covering 509–526
+  of the 667 required shards. Testnet recovery can resume a saved registration
+  on a single server with a persistent checkpoint directory.
+- Production setup is documented in the README. Verify the deployed status
+  and a receipt separately from the local Mainnet run.
 
 ## Local development and checks
 

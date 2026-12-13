@@ -5,20 +5,21 @@ import { readArcUsdcDecimals, simulateArcUsdcTransfer, type ArcPublicClient } fr
 
 export type ArcWalletClient = ReturnType<typeof createWalletClient>;
 
-function unsupportedWalletMethod(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  const { code, message } = error as { code?: number; message?: string };
-  return code === 4200 || code === -32601 ||
-    (typeof message === "string" && /(?:method|request).*(?:unsupported|not supported|not found)/i.test(message));
+function isUnsupportedMethod(error: unknown): boolean {
+  const { code, message } = (error ?? {}) as { code?: number; message?: string };
+  return code === 4200 || code === -32601 || /not supported|unsupported method|method not found/i.test(message ?? "");
 }
 
-function manualNetworkSwitchMessage(config: ArcConfig): Error {
-  const name = config.network === "mainnet" ? "Arc Mainnet" : "Arc Testnet";
-  return new Error(`This wallet cannot switch networks from the app. Select or add ${name} (chain ID ${config.chainId}) in your wallet, then try again.`);
-}
-
-async function getWalletChainId(provider: EIP1193Provider): Promise<number> {
-  const actual = await provider.request({ method: "eth_chainId" });
+async function activeWalletChainId(provider: EIP1193Provider): Promise<number> {
+  let actual: string;
+  try {
+    actual = await provider.request({ method: "eth_chainId" });
+  } catch (error) {
+    if (isUnsupportedMethod(error)) {
+      throw new Error("This wallet provider cannot report its EVM network. Choose MetaMask, Rabby, or another EVM wallet in your regular browser.");
+    }
+    throw error;
+  }
   if (typeof actual !== "string" || !/^0x[0-9a-f]+$/i.test(actual)) {
     throw new Error("Wallet returned an invalid EVM chain ID.");
   }
@@ -26,45 +27,33 @@ async function getWalletChainId(provider: EIP1193Provider): Promise<number> {
 }
 
 async function switchToArc(provider: EIP1193Provider, config: ArcConfig): Promise<void> {
+  if (await activeWalletChainId(provider) === config.chainId) return;
+
   const chainId = numberToHex(config.chainId);
-  if (await getWalletChainId(provider) === config.chainId) return;
-
-  const switchChain = () =>
-    provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId }] });
-
+  const chainName = config.network === "mainnet" ? "Arc" : "Arc Testnet";
   try {
-    await switchChain();
-  } catch (error) {
-    const code = (error as { code?: number }).code;
-    if (code !== 4902) {
-      if (unsupportedWalletMethod(error)) throw manualNetworkSwitchMessage(config);
-      throw error;
-    }
-
     try {
+      await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId }] });
+    } catch (error) {
+      if ((error as { code?: number })?.code !== 4902) throw error;
       await provider.request({ method: "wallet_addEthereumChain", params: [{
         chainId,
-        chainName: config.network === "mainnet" ? "Arc" : "Arc Testnet",
+        chainName,
         nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
         rpcUrls: [config.rpcUrl],
         blockExplorerUrls: [config.explorerUrl],
       }] });
-    } catch (addError) {
-      if (unsupportedWalletMethod(addError)) throw manualNetworkSwitchMessage(config);
-      throw addError;
-    }
-
-    if (await getWalletChainId(provider) !== config.chainId) {
-      try {
-        await switchChain();
-      } catch (switchError) {
-        if (unsupportedWalletMethod(switchError)) throw manualNetworkSwitchMessage(config);
-        throw switchError;
+      if (await activeWalletChainId(provider) !== config.chainId) {
+        await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId }] });
       }
     }
+  } catch (error) {
+    if (isUnsupportedMethod(error)) {
+      throw new Error(`This wallet cannot switch networks from the app. Select ${chainName} (chain ID ${config.chainId}) in your wallet, then try connecting again.`);
+    }
+    throw error;
   }
-
-  assertArcChainId(await getWalletChainId(provider), config);
+  assertArcChainId(await activeWalletChainId(provider), config);
 }
 
 export async function connectArcAccount(provider: EIP1193Provider): Promise<Address> {
@@ -81,9 +70,7 @@ export async function connectArcWallet(
 ): Promise<{ client: ArcWalletClient; address: Address }> {
   await switchToArc(provider, config);
   const client = createWalletClient({ chain: arcChain(config.network), transport: custom(provider) });
-  const [address] = await client.requestAddresses();
-  if (!address) throw new Error("Wallet did not provide an account.");
-  return { client, address: normalizeArcAddress(address) };
+  return { client, address: await connectArcAccount(provider) };
 }
 
 /** Simulates before asking the connected Arc wallet to sign and broadcast the ERC-20 transfer. */

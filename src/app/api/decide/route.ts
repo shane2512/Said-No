@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getMemory } from "@/lib/runtime";
+import { morseSaveStatus } from "@/lib/morse-recovery";
 import { requestOwner } from "@/lib/session";
 import { recordDecision, writesAllowed } from "@/lib/service";
 
@@ -33,11 +34,11 @@ const body = z.object({
 export async function POST(req: Request) {
   const tooMany = limited(decideLimit, req);
   if (tooMany) return tooMany;
-  const owner = requestOwner(req);
-  if (!owner) return Response.json({ error: "Sign in with your wallet to save decisions." }, { status: 401 });
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "invalid input" }, { status: 400 });
   const network = parsed.data.network;
+  const owner = requestOwner(req, network);
+  if (!owner) return Response.json({ error: "Sign in with your wallet to save decisions." }, { status: 401 });
   if (!writesAllowed(process.env, network)) return Response.json({ error: `Saving decisions is off on Arc ${network}.` }, { status: 403 });
   try {
     const out = await recordDecision(parsed.data, {
@@ -45,9 +46,16 @@ export async function POST(req: Request) {
       now: () => Math.floor(Date.now() / 1000),
       newId: () => randomUUID(),
     });
-    // 202: the write is saved in the background (about 25 s); poll /api/jobs/<jobId> for the blob id.
+    // Morse provides a receipt immediately after confirmation. Poll the job for other backends.
     return "retry" in out ? Response.json(out, { status: 429 }) : Response.json(out, { status: 202 });
   } catch (e) {
-    return Response.json({ error: "save failed", detail: String((e as Error).message).slice(0, 200) }, { status: 503 });
+    const recovery = morseSaveStatus(e);
+    if (recovery) {
+      const { status, ...body } = recovery;
+      return Response.json(body, { status });
+    }
+    const detail = e instanceof Error ? e.message.slice(0, 200) : "Unexpected decision save failure.";
+    console.error("[api/decide] Morse write failed", { network, detail });
+    return Response.json({ error: "save failed", detail }, { status: 503 });
   }
 }

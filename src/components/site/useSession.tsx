@@ -4,10 +4,11 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { signInMessage } from "@/lib/signin-message";
 import { setAuthToken } from "./api";
 import { stringToHex, type EIP1193Provider } from "viem";
-import { parseEip6963Announcement } from "@/lib/wallet-discovery";
-import { connectArcAccount, connectArcWallet, sendArcUsdc } from "@/lib/arc-wallet";
-import { createArcPublicClient, waitForArcTransactionReceipt } from "@/lib/arc-client";
+import { connectArcWallet, sendArcUsdc } from "@/lib/arc-wallet";
+import { parseUsdcAmount } from "@/lib/arc-amount";
+import { confirmArcUsdcTransfer, createArcPublicClient } from "@/lib/arc-client";
 import { ARC_MAINNET_CHAIN_ID, ARC_TESTNET_CHAIN_ID, arcTransactionUrl, getArcConfig, type ArcNetwork } from "@/lib/arc-config";
+import { listInjectedWallets, parseEip6963Announcement, type DiscoveredWallet } from "@/lib/wallet-discovery";
 
 const LIFETIME_MS = 8 * 3_600_000;
 
@@ -16,8 +17,8 @@ type SessionValue = {
   network: ArcNetwork;
   signedIn: boolean;
   signIn(): Promise<boolean>;
-  discoverWallets(): Promise<WalletChoice[]>;
   connect(walletId?: string): Promise<boolean>;
+  walletChoices: { id: string; name: string }[];
   disconnect(): void;
   switchNetwork(network: ArcNetwork): Promise<boolean>;
   sendUsdc(recipient: string, displayAmount: string): Promise<{ hash: `0x${string}`; explorerUrl: string }>;
@@ -26,21 +27,6 @@ type SessionValue = {
 };
 
 const SessionContext = createContext<SessionValue | null>(null);
-
-type WalletProviderWithEvents = EIP1193Provider & {
-  on?: (event: string, listener: (...args: unknown[]) => void) => void;
-  removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
-  isMetaMask?: boolean;
-  isCoinbaseWallet?: boolean;
-  providers?: WalletProviderWithEvents[];
-};
-
-export type WalletChoice = { id: string; name: string; rdns?: string };
-
-function isWalletProvider(value: unknown): value is WalletProviderWithEvents {
-  return typeof value === "object" && value !== null &&
-    "request" in value && typeof value.request === "function";
-}
 
 function networkForChainId(value: unknown): ArcNetwork | null {
   if (typeof value !== "string" || !/^0x[0-9a-f]+$/i.test(value)) return null;
@@ -53,24 +39,38 @@ function networkForChainId(value: unknown): ArcNetwork | null {
 /** Keeps wallet connection and sign-in state alive across client-side route changes. */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [signedAs, setSignedAs] = useState<string | null>(null);
+  const [signedNetwork, setSignedNetwork] = useState<ArcNetwork | null>(null);
   const [address, setAddress] = useState<string | null>(null);
-  const [provider, setProvider] = useState<WalletProviderWithEvents | null>(null);
+  const [provider, setProvider] = useState<EIP1193Provider | null>(null);
   const [network, setNetwork] = useState<ArcNetwork>("testnet");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const walletProviders = useRef(new Map<string, WalletProviderWithEvents>());
+  const [walletChoices, setWalletChoices] = useState<DiscoveredWallet[]>([]);
+  const announcedWallets = useRef<DiscoveredWallet[]>([]);
 
   // Switching or disconnecting a wallet drops the previous wallet's access.
   useEffect(() => {
-    if (signedAs && signedAs !== address) {
+    if (signedAs && (signedAs !== address || signedNetwork !== network)) {
       setAuthToken(null);
       setSignedAs(null);
+      setSignedNetwork(null);
     }
-  }, [address, signedAs]);
+  }, [address, network, signedAs, signedNetwork]);
 
   useEffect(() => {
     const stored = window.sessionStorage.getItem("said-no-network");
     if (stored === "testnet" || stored === "mainnet") setNetwork(stored);
+  }, []);
+
+  useEffect(() => {
+    const onAnnouncement = (event: Event) => {
+      const announced = parseEip6963Announcement((event as CustomEvent<unknown>).detail);
+      if (!announced || announcedWallets.current.some((wallet) => wallet.id === announced.id || wallet.provider === announced.provider)) return;
+      announcedWallets.current.push(announced);
+    };
+    window.addEventListener("eip6963:announceProvider", onAnnouncement);
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    return () => window.removeEventListener("eip6963:announceProvider", onAnnouncement);
   }, []);
 
   useEffect(() => {
@@ -81,12 +81,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!nextAddress) {
         setAuthToken(null);
         setSignedAs(null);
+        setSignedNetwork(null);
         setAddress(null);
         return;
       }
       if (nextAddress.toLowerCase() !== address?.toLowerCase()) {
         setAuthToken(null);
         setSignedAs(null);
+        setSignedNetwork(null);
       }
       setAddress(nextAddress);
     };
@@ -106,26 +108,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       provider.removeListener?.("accountsChanged", onAccountsChanged);
       provider.removeListener?.("chainChanged", onChainChanged);
     };
-  }, [address, provider]);
+  }, [address, network, provider]);
 
   async function signIn(): Promise<boolean> {
     if (!address || !provider) return false;
-    if (signedAs === address) return true;
+    if (signedAs === address && signedNetwork === network) return true;
     setBusy(true);
     setError("");
     try {
       const expires = Date.now() + LIFETIME_MS;
-      const message = signInMessage(address, expires);
+      const message = signInMessage(address, expires, network);
       const signature = await provider.request({
         method: "personal_sign",
         params: [stringToHex(message), address as `0x${string}`],
       });
       if (typeof signature !== "string") throw new Error("Wallet returned no signature.");
-      const res = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address, expires, signature }) });
+      const res = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address, expires, signature, network }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.token) throw new Error(data.error ?? "sign-in failed");
       setAuthToken(data.token);
       setSignedAs(address);
+      setSignedNetwork(network);
       return true;
     } catch (e) {
       setError((e as Error).message || "Sign-in was cancelled.");
@@ -135,60 +138,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function discoverWallets(): Promise<WalletChoice[]> {
-    const discovered = new Map<string, { choice: WalletChoice; provider: WalletProviderWithEvents }>();
-    const onAnnouncement = (event: Event) => {
-      const wallet = parseEip6963Announcement((event as CustomEvent<unknown>).detail);
-      if (!wallet) return;
-      discovered.set(wallet.id, {
-        choice: { id: wallet.id, name: wallet.name, rdns: wallet.rdns },
-        provider: wallet.provider as WalletProviderWithEvents,
-      });
-    };
-
-    window.addEventListener("eip6963:announceProvider", onAnnouncement);
-    window.dispatchEvent(new Event("eip6963:requestProvider"));
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 200));
-    window.removeEventListener("eip6963:announceProvider", onAnnouncement);
-
-    if (discovered.size === 0) {
-      const injected = (window as unknown as { ethereum?: WalletProviderWithEvents }).ethereum;
-      const legacyProviders = injected?.providers?.length ? injected.providers : injected ? [injected] : [];
-      legacyProviders.forEach((provider, index) => {
-        if (!isWalletProvider(provider)) return;
-        const id = `legacy:${index}`;
-        const name = provider.isCoinbaseWallet
-          ? "Coinbase Wallet"
-          : provider.isMetaMask
-            ? "MetaMask"
-            : legacyProviders.length > 1
-              ? `Browser wallet ${index + 1}`
-              : "Browser wallet";
-        discovered.set(id, { choice: { id, name }, provider });
-      });
-    }
-
-    walletProviders.current = new Map(
-      Array.from(discovered, ([id, entry]) => [id, entry.provider]),
-    );
-    return Array.from(discovered.values())
-      .map(({ choice }) => choice)
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }
-
   async function connect(walletId?: string): Promise<boolean> {
     setBusy(true);
     setError("");
     try {
-      const ethereum = walletId
-        ? walletProviders.current.get(walletId)
-        : (window as unknown as { ethereum?: WalletProviderWithEvents }).ethereum;
-      if (!ethereum) throw new Error(walletId ? "Wallet selection expired. Reopen the wallet picker and try again." : "Install an EVM wallet to continue.");
-      const connectedAddress = await connectArcAccount(ethereum);
-      setProvider(ethereum);
-      setAddress(connectedAddress);
+      window.dispatchEvent(new Event("eip6963:requestProvider"));
+      const injected = (window as unknown as { ethereum?: unknown }).ethereum;
+      const wallets = walletId ? walletChoices : listInjectedWallets(announcedWallets.current, injected);
+      if (!walletId && wallets.length > 1) {
+        setWalletChoices(wallets);
+        return false;
+      }
+      const selected = walletId ? wallets.find((wallet) => wallet.id === walletId) : wallets[0];
+      if (!selected) throw new Error("Open Said-No in a browser with an EVM wallet extension such as MetaMask or Rabby.");
+      const connected = await connectArcWallet(selected.provider, getArcConfig({}, network));
+      setProvider(selected.provider);
+      setWalletChoices([]);
+      setAddress(connected.address);
       setAuthToken(null);
       setSignedAs(null);
+      setSignedNetwork(null);
       return true;
     } catch (e) {
       setError((e as Error).message || "Wallet connection was cancelled.");
@@ -201,8 +170,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   function disconnect() {
     setAuthToken(null);
     setSignedAs(null);
+    setSignedNetwork(null);
     setAddress(null);
     setProvider(null);
+    setWalletChoices([]);
   }
 
   async function switchNetwork(next: ArcNetwork): Promise<boolean> {
@@ -212,10 +183,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setBusy(true);
       try {
         const connected = await connectArcWallet(provider, getArcConfig({}, next));
-        if (connected.address.toLowerCase() !== address?.toLowerCase()) {
-          setAuthToken(null);
-          setSignedAs(null);
-        }
         setAddress(connected.address);
       } catch (e) {
         setError((e as Error).message || "Could not switch the wallet network.");
@@ -224,6 +191,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     }
+    setAuthToken(null);
+    setSignedAs(null);
+    setSignedNetwork(null);
     setNetwork(next);
     window.sessionStorage.setItem("said-no-network", next);
     return true;
@@ -235,17 +205,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const { client } = await connectArcWallet(provider, config);
     const publicClient = createArcPublicClient(config);
     const hash = await sendArcUsdc(client, publicClient, address, recipient, displayAmount, config);
-    await waitForArcTransactionReceipt(publicClient, hash);
-    return { hash, explorerUrl: arcTransactionUrl(hash, config) };
+    const receipt = await confirmArcUsdcTransfer(publicClient, hash, {
+      sender: address,
+      recipient,
+      units: parseUsdcAmount(displayAmount),
+    }, config);
+    return { hash: receipt.transactionHash, explorerUrl: arcTransactionUrl(receipt.transactionHash, config) };
   }
 
   const value: SessionValue = {
     address,
     network,
-    signedIn: !!address && signedAs === address,
+    signedIn: !!address && signedAs === address && signedNetwork === network,
     signIn,
-    discoverWallets,
     connect,
+    walletChoices,
     disconnect,
     switchNetwork,
     sendUsdc,

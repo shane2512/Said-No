@@ -2,18 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Corners, Display } from "../landing/Display";
-import { authHeaders, blobUrl, getStatus, postJson, short, waitForBlob, when, type Decision, type Status } from "./api";
+import { authHeaders, blobUrl, getStatus, postDecision, short, waitForBlob, when, type Decision, type Status } from "./api";
 import { useSession } from "./useSession";
+import { WalletChoices } from "./WalletConnect";
 import Link from "next/link";
 import Shell from "./Shell";
 import { PROOF_ROWS } from "@/lib/proof";
-import WalletConnect from "./WalletConnect";
 
 const PRESETS: { label: string; reason: string; recipient: string; amount: number; kind: Decision["kind"]; features: Decision["features"] }[] = [
-  { label: "Too large for a stranger", reason: "Too large for someone I have never paid.", recipient: `0x${"ab".repeat(32)}`, amount: 0.5, kind: "soft", features: { novelRecipient: true, amountRatio: 1, hour: 14, interactions: 0 } },
-  { label: "Late at night", reason: "I do not make decisions like this at 2am.", recipient: `0x${"cd".repeat(32)}`, amount: 1, kind: "context", features: { novelRecipient: true, amountRatio: 1, hour: 2, interactions: 0 } },
-  { label: "Rushed into it", reason: "Nobody who means well needs an answer in five minutes.", recipient: `0x${"12".repeat(32)}`, amount: 0.2, kind: "context", features: { novelRecipient: true, amountRatio: 1, hour: 11, interactions: 0 } },
-  { label: "Never this address", reason: "Never send to this address again.", recipient: `0x${"34".repeat(32)}`, amount: 0.1, kind: "hard", features: { novelRecipient: true, amountRatio: 1, hour: 16, interactions: 0 } },
+  { label: "Too large for a stranger", reason: "Too large for someone I have never paid.", recipient: `0x${"ab".repeat(20)}`, amount: 0.5, kind: "soft", features: { novelRecipient: true, amountRatio: 1, hour: 14, interactions: 0 } },
+  { label: "Late at night", reason: "I do not make decisions like this at 2am.", recipient: `0x${"cd".repeat(20)}`, amount: 1, kind: "context", features: { novelRecipient: true, amountRatio: 1, hour: 2, interactions: 0 } },
+  { label: "Rushed into it", reason: "Nobody who means well needs an answer in five minutes.", recipient: `0x${"12".repeat(20)}`, amount: 0.2, kind: "context", features: { novelRecipient: true, amountRatio: 1, hour: 11, interactions: 0 } },
+  { label: "Never this address", reason: "Never send to this address again.", recipient: `0x${"34".repeat(20)}`, amount: 0.1, kind: "hard", features: { novelRecipient: true, amountRatio: 1, hour: 16, interactions: 0 } },
 ];
 
 export default function LabApp() {
@@ -30,6 +30,7 @@ function LabInner() {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const loadRequest = useRef(0);
+  const pendingSaves = useRef(new Map<string, string>());
 
   const load = useCallback(async () => {
     const network = session.network;
@@ -60,13 +61,15 @@ function LabInner() {
     setBusy(label);
     setMsg(null);
     try {
-      const { status: code, data } = await postJson("/api/decide", { ...body, network: session.network });
+      const { status: code, data } = await postDecision(pendingSaves.current, session.address, { ...body, network: session.network });
       if (code === 429) throw new Error("Memory is busy. Wait a moment and try again; nothing was lost.");
       if (code === 403) throw new Error(data.error);
-      if (code !== 202) throw new Error("Saving failed, so nothing changed.");
-      const blob = await waitForBlob(data.jobId, session.network);
+      if (code !== 202) throw new Error(data.detail ?? data.error ?? "The memory save could not be confirmed.");
+      const blob = data.blobId ?? await waitForBlob(data.jobId, session.network);
       await load();
-      setMsg({ tone: "ok", text: blob ? `${done} Memory ${blob}.` : `${done} It may take a moment to appear.` });
+      setMsg(blob
+        ? { tone: "ok", text: `${done} Memory ${blob}.` }
+        : { tone: "err", text: "The memory receipt is not available yet. Refresh Memory Lab to check its state." });
     } catch (e) {
       setMsg({ tone: "err", text: (e as Error).message });
     } finally {
@@ -106,11 +109,12 @@ function LabInner() {
           </p>
           {session.network === "mainnet" && <p className="note warn">Mainnet memories are isolated from Testnet. Real USDC is used for any enabled mainnet sends.</p>}
           <div style={{ display: "flex", gap: "10rem", alignItems: "center", flexWrap: "wrap" }}>
-            {!session.address && <WalletConnect style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} />}
+            {!session.address && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => void session.connect()}>Connect EVM wallet</button>}
             {session.address && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => session.disconnect()}>Disconnect</button>}
           </div>
           {session.address && !session.signedIn && <button className="cta" style={{ marginTop: "14rem" }} onClick={() => session.signIn()} disabled={session.busy}>{session.busy ? "Waiting for your wallet…" : "Sign in to unlock"}</button>}
           {session.error && <p className="note warn" role="alert">{session.error}</p>}
+          <WalletChoices />
           <div className="col-h" style={{ marginTop: "30rem" }}>Add a demo refusal</div>
           <p style={{ fontSize: "15.5rem", lineHeight: "24rem", color: "var(--muted)", marginBottom: "20rem" }}>
             {isLocal
@@ -160,7 +164,7 @@ function LabInner() {
           )}
           {rows.map((d) => {
             const gone = deleted.has(d.id);
-            const url = blobUrl(d.blobId);
+            const url = blobUrl(d.blobId, session.network);
             return (
               <div className={`mem ${gone ? "gone" : ""}`} key={d.id}>
                 <div>

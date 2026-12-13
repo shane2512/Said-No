@@ -2,16 +2,16 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "./useSession";
+import { WalletChoices } from "./WalletConnect";
 import { Corners, Display } from "../landing/Display";
-import { blobUrl, getStatus, LEVELS, postJson, short, waitForBlob, when, type CheckResponse, type Decision, type Status } from "./api";
+import { blobUrl, getStatus, LEVELS, postDecision, postJson, short, waitForBlob, when, type CheckResponse, type Decision, type Status } from "./api";
 import RecordedRun from "./RecordedRun";
 import Shell from "./Shell";
-import WalletConnect from "./WalletConnect";
 
 const SCENARIOS = [
-  { label: "A new recipient", sub: "0.5 USDC, right now", recipient: `0x${"ab".repeat(32)}`, amount: 0.5, hour: undefined },
-  { label: "A late-night send", sub: "1 USDC at 02:00", recipient: `0x${"cd".repeat(32)}`, amount: 1, hour: 2 },
-  { label: "A small test send", sub: "0.01 USDC, right now", recipient: `0x${"ef".repeat(32)}`, amount: 0.01, hour: undefined },
+  { label: "A new recipient", sub: "0.5 USDC, right now", recipient: `0x${"ab".repeat(20)}`, amount: 0.5, hour: undefined },
+  { label: "A late-night send", sub: "1 USDC at 02:00", recipient: `0x${"cd".repeat(20)}`, amount: 1, hour: 2 },
+  { label: "A small test send", sub: "0.01 USDC, right now", recipient: `0x${"ef".repeat(20)}`, amount: 0.01, hour: undefined },
 ];
 
 const EXAMPLE_SENDER = "0x75f0cd348b6fa757807d13f751ce05ab329fedaa";
@@ -39,10 +39,15 @@ function CheckInner() {
   const [reason, setReason] = useState("");
   const [kind, setKind] = useState<Decision["kind"]>("soft");
   const [save, setSave] = useState<Save>({ state: "idle" });
-  const [sendMsg, setSendMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const [sendMsg, setSendMsg] = useState<{
+    tone: "ok" | "err";
+    text: string;
+    retryMemory?: { payment: string; wallet: string; network: typeof session.network; save: () => Promise<unknown> };
+  } | null>(null);
   const [sending, setSending] = useState(false);
   const [why, setWhy] = useState(false);
   const checkRequest = useRef(0);
+  const pendingSaves = useRef(new Map<string, string>());
   // Reflection is a short pause, not a quiz: the button simply unlocks after a few seconds.
   const [wait, setWait] = useState(0);
   useEffect(() => {
@@ -56,7 +61,7 @@ function CheckInner() {
 
   useEffect(() => {
     const to = new URLSearchParams(window.location.search).get("to");
-    if (to && /^0x[0-9a-fA-F]{1,64}$/.test(to)) setRecipient(to);
+    if (to && /^0x[0-9a-fA-F]{40}$/.test(to)) setRecipient(to);
   }, []);
   useEffect(() => {
     let active = true;
@@ -87,8 +92,13 @@ function CheckInner() {
     try {
       const h = override ? override.hour : hour;
       const { status: code, data } = await postJson("/api/check", { sender: from, recipient: to, amount: amt, hour: h ?? new Date().getHours(), network: checkNetwork, note: note.trim() || undefined });
-      if (code !== 200) throw new Error(data.detail ?? data.error ?? "check failed");
       if (requestId !== checkRequest.current) return null;
+      if (code === 400 || code === 429) {
+        setRes(null);
+        setCheckErr(data.detail ?? data.error ?? "The check could not run.");
+        return null;
+      }
+      if (code !== 200) throw new Error("check failed");
       setRes(data);
       return data as CheckResponse;
     } catch {
@@ -117,7 +127,7 @@ function CheckInner() {
 
   async function decide(action: Decision["action"], text: string, k: Decision["kind"], target?: Decision, feats?: CheckResponse["features"]) {
     if (!res) return;
-    const { status: code, data } = await postJson("/api/decide", {
+    const { status: code, data } = await postDecision(pendingSaves.current, session.address, {
       action,
       recipient: target?.recipient ?? recipient.trim(),
       amount: target?.amount ?? Number(amount),
@@ -131,7 +141,7 @@ function CheckInner() {
     if (code === 429) throw new Error("Memory is busy. Wait a moment and try again; nothing was lost.");
     if (code === 403) throw new Error(data.error);
     if (code !== 202) throw new Error(data.detail ?? data.error ?? "Saving failed, so nothing was remembered.");
-    return data.jobId as string;
+    return { jobId: data.jobId as string, blobId: data.blobId as string | undefined };
   }
 
   async function saveDenial(e: FormEvent) {
@@ -147,8 +157,9 @@ function CheckInner() {
         const c = await postJson("/api/check", { sender, recipient: recipient.trim(), amount: Number(amount), hour: hour ?? new Date().getHours(), network: session.network });
         if (c.status === 200) feats = c.data.features;
       }
-      const job = await decide("deny", reason.trim(), kind, undefined, feats);
-      const blobId = job ? (await waitForBlob(job, session.network)) ?? undefined : undefined;
+      const receipt = await decide("deny", reason.trim(), kind, undefined, feats);
+      const blobId = receipt?.blobId ?? (receipt ? await waitForBlob(receipt.jobId, session.network) : null);
+      if (!blobId) throw new Error("The memory receipt is not available yet. Check Memory Lab for your refusal.");
       setSave({ state: "saved", what: "Refusal remembered.", blobId });
       setDenying(false);
       setReason("");
@@ -161,8 +172,10 @@ function CheckInner() {
   async function forget(d: Decision) {
     setSave({ state: "saving", what: "the deletion" });
     try {
-      const job = await decide("delete", "Deleted by the user", d.kind, d);
-      if (job) await waitForBlob(job, session.network);
+      const receipt = await decide("delete", "Deleted by the user", d.kind, d);
+      if (!receipt || !(receipt.blobId ?? await waitForBlob(receipt.jobId, session.network))) {
+        throw new Error("The deletion receipt is not available yet. Check Memory Lab for the latest state.");
+      }
       setSave({ state: "saved", what: "Lesson forgotten." });
       await runCheck({ recipient: recipient.trim(), amount: Number(amount), hour });
     } catch (err) {
@@ -171,38 +184,61 @@ function CheckInner() {
   }
 
   async function proceed() {
-    if (!res) return;
+    if (!res || busy || sending || sendMsg?.tone === "ok") return;
     setSendMsg(null);
     const executionOn = status?.executeOn === true;
     const writesOn = status?.writesOn === true;
+    if (executionOn && isExampleRecipient) {
+      return setSendMsg({ tone: "err", text: "Enter an actual recipient and run the check before sending." });
+    }
     if ((executionOn || writesOn) && !sender) {
       return setSendMsg({ tone: "err", text: "Connect your wallet to send or save this decision. The check above did not need one." });
     }
     setSending(true);
+    let confirmedPayment: string | undefined;
+    const saveApproval = () => decide(res.verdict.level === "normal" ? "approve" : "override", "Approved after the check", "context");
     try {
-      let digest: string | undefined;
-      let explorerUrl: string | undefined;
       if ((executionOn || writesOn) && !session.signedIn && !(await session.signIn())) {
         throw new Error("Sign in with your wallet first. Signing moves no funds.");
       }
       if (executionOn && sender) {
-        const built = await postJson("/api/build", { sender, recipient: recipient.trim(), amount: Number(amount), acknowledged: true, hour: hour ?? new Date().getHours(), network: session.network });
+        const built = await postJson("/api/build", { sender, recipient: recipient.trim(), amount: amount.trim(), acknowledged: true, hour: hour ?? new Date().getHours(), network: session.network });
         if (built.status !== 200) throw new Error(built.data.error ?? "The send could not be prepared.");
         const sent = await session.sendUsdc(built.data.recipient, built.data.amountDisplay);
-        digest = sent.hash;
-        explorerUrl = sent.explorerUrl;
+        confirmedPayment = `Sent on Arc ${session.network === "mainnet" ? "Mainnet" : "Testnet"}. Hash ${sent.hash}. ${sent.explorerUrl}`;
       }
-      if (writesOn) await decide(res.verdict.level === "normal" ? "approve" : "override", "Approved after the check", "context");
+      if (writesOn) await saveApproval();
       setSendMsg({
         tone: "ok",
-        text: digest
-          ? `Sent on Arc ${session.network === "mainnet" ? "Mainnet" : "Testnet"}. Hash ${digest}. ${explorerUrl ?? ""}${writesOn ? " Your approval counts as evidence next time." : " No approval memory was saved."}`
+        text: confirmedPayment
+          ? `${confirmedPayment}${writesOn ? " Your approval counts as evidence next time." : " No approval memory was saved."}`
           : writesOn
             ? "Approved. Execution is off on this deployment, so nothing was sent. Your approval counts as evidence next time."
             : "Nothing was sent or saved. Enable the network's execution and memory-write options to use these actions.",
       });
     } catch (err) {
-      setSendMsg({ tone: "err", text: (err as Error).message });
+      const detail = (err as Error).message;
+      setSendMsg(confirmedPayment
+        ? {
+          tone: "ok",
+          text: `${confirmedPayment} Approval memory could not be confirmed. ${detail}`,
+          ...(sender && writesOn ? { retryMemory: { payment: confirmedPayment, wallet: sender, network: session.network, save: saveApproval } } : {}),
+        }
+        : { tone: "err", text: detail });
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function retryApprovalMemory() {
+    const retry = sendMsg?.retryMemory;
+    if (!retry || sending || retry.wallet !== sender || retry.network !== session.network) return;
+    setSending(true);
+    try {
+      await retry.save();
+      setSendMsg({ tone: "ok", text: `${retry.payment} Approval memory saved.` });
+    } catch (error) {
+      setSendMsg({ tone: "ok", text: `${retry.payment} ${(error as Error).message}`, retryMemory: retry });
     } finally {
       setSending(false);
     }
@@ -214,6 +250,8 @@ function CheckInner() {
   const top = [...denials].sort((a, b) => b.similarity - a.similarity)[0]?.decision;
   const f = res?.facts;
   const canSave = status?.writesOn === true;
+  const canExecute = status?.executeOn === true;
+  const isExampleRecipient = SCENARIOS.some((scenario) => scenario.recipient === recipient.trim().toLowerCase());
 
   return (
     <Shell>
@@ -233,9 +271,11 @@ function CheckInner() {
           <div className="stat-r"><span>Wallet</span><span>{sender ? short(sender) : "Not connected"}</span></div>
           <div className="stat-r"><span>Your memory</span><span>{session.signedIn ? "Unlocked" : "Locked"}</span></div>
           {session.error && <p className="note warn" role="alert">{session.error}</p>}
+          <WalletChoices />
           <div style={{ marginTop: "12rem", display: "flex", gap: "10rem", alignItems: "center", flexWrap: "wrap" }}>
-            {!sender && <WalletConnect style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} />}
+            {!sender && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => void session.connect()}>Connect EVM wallet</button>}
             {sender && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => { session.disconnect(); setRes(null); }}>Disconnect</button>}
+            {sender && !session.signedIn && <button className="btn" type="button" style={{ height: "40rem", padding: "0 16rem", fontSize: "14rem" }} onClick={() => void session.signIn()} disabled={session.busy}>{session.busy ? "Waiting for your wallet…" : "Sign in to unlock"}</button>}
           </div>
         </div>
       </div>
@@ -244,7 +284,16 @@ function CheckInner() {
         {/* form */}
         <div className="col">
           <div className="col-h">The send</div>
-          <form onSubmit={(e) => { e.preventDefault(); setSave({ state: "idle" }); runCheck(); }}>
+          <form
+            onChange={() => {
+              if (sending) return;
+              checkRequest.current += 1;
+              setBusy(false);
+              setRes(null);
+              setDenying(false);
+            }}
+            onSubmit={(e) => { e.preventDefault(); if (!sending) { setSave({ state: "idle" }); runCheck(); } }}
+          >
             <label className="fld"><span>Recipient</span>
               <input value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="0x…" spellCheck={false} autoComplete="off" />
             </label>
@@ -265,7 +314,7 @@ function CheckInner() {
           <div className="col-h" style={{ marginTop: "34rem" }}>Or try one</div>
           <div>
             {SCENARIOS.map((s) => (
-              <button className="scen" key={s.label} onClick={() => pick(s)} disabled={busy}>
+              <button className="scen" key={s.label} onClick={() => pick(s)} disabled={busy || sending}>
                 <Corners />{s.label}<small>{s.sub}</small>
               </button>
             ))}
@@ -291,8 +340,8 @@ function CheckInner() {
                     <blockquote className="v-quote">“{top.reason}”</blockquote>
                     <p className="v-meta">
                       {when(top.ts)}, {top.action === "deny" ? "you denied" : "you decided on"} {top.amount} USDC.{" "}
-                      {top.blobId && (blobUrl(top.blobId)
-                        ? <>Memory <a href={blobUrl(top.blobId)} target="_blank" rel="noreferrer">{top.blobId}</a> (older records may be plaintext)</>
+                      {top.blobId && (blobUrl(top.blobId, session.network)
+                        ? <>Memory <a href={blobUrl(top.blobId, session.network)} target="_blank" rel="noreferrer">{top.blobId}</a> (older records may be plaintext)</>
                         : <>Memory {top.blobId} (local)</>)}
                     </p>
                     <p className="v-counter">Without this memory, the same send would be <b>{v.counterfactualLevel}</b>. With it: <b>{v.level}</b>.</p>
@@ -315,13 +364,14 @@ function CheckInner() {
                 {!denying && (
                   <div className="acts">
                     {save.state !== "saved" && <button className="cta" onClick={() => { setDenying(true); setSave({ state: "idle" }); }} disabled={!canSave}>Deny this send</button>}
-                    <button className="btn" onClick={proceed} disabled={sending || !canSave || wait > 0}>
+                    <button className="btn" onClick={proceed} disabled={busy || sending || sendMsg?.tone === "ok" || (!canSave && !canExecute) || (canExecute && isExampleRecipient) || wait > 0}>
                       {sending ? "Working…" : wait > 0 ? `Take a breath… ${wait}` : v.level === "normal" ? "Proceed" : v.level === "reminder" ? "Send anyway" : "Yes, this is intentional"}
                     </button>
                     {save.state === "saved" && <button className="btn" onClick={() => runCheck()}>Re-check this send</button>}
                   </div>
                 )}
                 {!canSave && <p className="note">Saving decisions is off on this deployment. The check above is still real.</p>}
+                {canExecute && isExampleRecipient && <p className="note">Enter an actual recipient and run the check before sending.</p>}
 
                 {denying && (
                   <form className="deny-box" onSubmit={saveDenial}>
@@ -335,7 +385,7 @@ function CheckInner() {
                         <option value="hard">Hard: never send to this address</option>
                       </select>
                     </label>
-                    {!sender && <p className="note">Saving needs your wallet, because memories are kept per wallet. <WalletConnect className="link-btn" /></p>}
+                    {!sender && <p className="note">Saving needs your wallet, because memories are kept per wallet. <button className="link-btn" type="button" onClick={() => void session.connect()}>Connect EVM wallet</button></p>}
                     <div className="acts">
                       <button className="cta" type="submit" disabled={save.state === "saving"}>Save my refusal</button>
                       <button className="btn" type="button" onClick={() => setDenying(false)}>Cancel</button>
@@ -349,6 +399,7 @@ function CheckInner() {
                 )}
                 {save.state === "error" && <p className="note warn" role="alert">{save.msg}</p>}
                 {sendMsg && <p className={`note ${sendMsg.tone === "err" ? "warn" : ""}`} role="status" style={{ wordBreak: "break-all" }}>{sendMsg.text}</p>}
+                {sendMsg?.retryMemory && <button className="btn" type="button" disabled={sending || sendMsg.retryMemory.wallet !== sender || sendMsg.retryMemory.network !== session.network} onClick={() => void retryApprovalMemory()}>Retry memory save</button>}
               </>
             )}
           </div>

@@ -36,3 +36,19 @@ export function parseEip6963Announcement(detail: unknown): DiscoveredWallet | nu
     provider: detail.provider,
   };
 }
+
+export function listInjectedWallets(announced: readonly DiscoveredWallet[], injected: unknown): DiscoveredWallet[] {
+  const wallets = [...announced];
+  if (!isWalletProvider(injected)) return wallets;
+  const legacyProviders = "providers" in injected && Array.isArray(injected.providers)
+    ? injected.providers.filter(isWalletProvider)
+    : [];
+  for (const [index, provider] of (legacyProviders.length ? legacyProviders : [injected]).entries()) {
+    if (wallets.some((wallet) => wallet.provider === provider)) continue;
+    const name = "isRabby" in provider && provider.isRabby === true ? "Rabby"
+      : "isMetaMask" in provider && provider.isMetaMask === true ? "MetaMask"
+      : legacyProviders.length ? `Browser wallet ${index + 1}` : "Browser wallet";
+    wallets.push({ id: `legacy:${index}`, name, provider });
+  }
+  return wallets;
+}

@@ -2,11 +2,13 @@ import {
   createPublicClient,
   http,
   parseAbi,
+  parseAbiItem,
+  parseEventLogs,
   type Address,
   type PublicClient,
   type TransactionReceipt,
 } from "viem";
-import { arcChain, getArcConfig, normalizeArcAddress, type ArcConfig } from "./arc-config";
+import { arcChain, arcTransactionUrl, getArcConfig, normalizeArcAddress, type ArcConfig } from "./arc-config";
 import { formatUsdcAmount } from "./arc-amount";
 
 const usdcAbi = parseAbi([
@@ -16,6 +18,7 @@ const usdcAbi = parseAbi([
 ]);
 
 export type ArcPublicClient = PublicClient;
+export const arcUsdcTransferEvent = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
 
 export async function assertArcPublicNetwork(
   client: ArcPublicClient,
@@ -77,13 +80,14 @@ export async function simulateArcUsdcTransfer(
   const account = normalizeArcAddress(sender);
   const to = normalizeArcAddress(recipient);
   if (amount <= 0n) throw new Error("USDC amount must be greater than zero.");
-  await client.simulateContract({
+  const { result } = await client.simulateContract({
     address: config.usdcAddress,
     abi: usdcAbi,
     functionName: "transfer",
     args: [to, amount],
     account,
   });
+  if (result !== true) throw new Error("Arc USDC transfer simulation returned false.");
 }
 
 export async function getArcTransactionReceipt(
@@ -103,6 +107,33 @@ export async function waitForArcTransactionReceipt(
     confirmations: options.confirmations ?? 1,
     timeout: options.timeoutMs ?? 120_000,
   });
+}
+
+export async function confirmArcUsdcTransfer(
+  client: ArcPublicClient,
+  hash: `0x${string}`,
+  transfer: { sender: string; recipient: string; units: bigint },
+  config: ArcConfig,
+): Promise<TransactionReceipt> {
+  let receipt: TransactionReceipt;
+  try {
+    receipt = await waitForArcTransactionReceipt(client, hash);
+  } catch {
+    throw new Error(`Arc payment was submitted but confirmation could not be retrieved. Check ${arcTransactionUrl(hash, config)} before sending again.`);
+  }
+  const url = arcTransactionUrl(receipt.transactionHash, config);
+  if (receipt.status !== "success") throw new Error(`Arc payment reverted. ${url}`);
+  const transfers = parseEventLogs({
+    abi: [arcUsdcTransferEvent],
+    logs: receipt.logs.filter((log) => log.address.toLowerCase() === config.usdcAddress.toLowerCase()),
+  });
+  const matched = transfers.some(({ args }) =>
+    args.from.toLowerCase() === transfer.sender.toLowerCase() &&
+    args.to.toLowerCase() === transfer.recipient.toLowerCase() &&
+    args.value === transfer.units,
+  );
+  if (!matched) throw new Error(`The confirmed Arc transaction did not contain the requested USDC transfer. ${url}`);
+  return receipt;
 }
 
 export type ArcUsdcAddress = Address;

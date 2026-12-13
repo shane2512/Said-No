@@ -9,3 +9,4 @@ tsconfig.tsbuildinfo
 
 .vercel
 .env*
+.said-no-morse-recovery/

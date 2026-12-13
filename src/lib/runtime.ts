@@ -10,6 +10,7 @@ import { createArcChainSource } from "./arc-chain-source";
 import { getArcConfig, type ArcNetwork } from "./arc-config";
 
 const clean = (v?: string) => (v ?? "").trim().replace(/^["']|["']$/g, "");
+const isLocal = () => clean(process.env.MEMORY_BACKEND) === "local";
 
 export type Runtime = {
   network: Network;
@@ -32,11 +33,11 @@ export function getArcRuntime(network: ArcNetwork = "testnet"): ArcRuntime {
   if (cached) return cached;
   const config = getArcConfig(process.env, network);
   const client = createArcPublicClient(config);
-  const morse = getMorseConfig(process.env, network);
+  const morse = isLocal() ? undefined : getMorseConfig(process.env, network);
   const rt: ArcRuntime = {
     network,
     chainId: config.chainId,
-    memory: morse.enabled ? "walrus" : "local",
+    memory: morse?.enabled ? "walrus" : "local",
     source: createArcChainSource(client, config),
   };
   arcRuntimes.set(network, rt);
@@ -47,8 +48,6 @@ export function getArcRuntime(network: ArcNetwork = "testnet"): ArcRuntime {
 type Store = { owners: Map<string, MemLike>; byNetwork: Partial<Record<Network, Runtime>> };
 const g = globalThis as unknown as { __saidNoRuntime?: Store };
 const store = (): Store => (g.__saidNoRuntime ??= { owners: new Map(), byNetwork: {} });
-
-const isLocal = () => clean(process.env.MEMORY_BACKEND) === "local";
 
 /**
  * Server-only: builds clients from environment keys. Never import this from client components.
@@ -67,19 +66,14 @@ export function getRuntime(network?: string): Runtime {
   return rt;
 }
 
-/**
- * One memory per wallet, so visitors never see each other's reasons. All of them live in the
- * project's Walrus Memory account, separated by namespace. The relayer is always the mainnet one:
- * Memory has no working testnet relayer.
- */
+/** Each wallet and network gets a separate memory store. */
 export function getMemory(owner: string, network: ArcNetwork = "testnet"): MemLike {
   const s = store();
   const key = `${network}:${owner.toLowerCase()}`;
   const have = s.owners.get(key);
   if (have) return have;
-  const env = process.env;
-  const morse = getMorseConfig(env, network);
-  const mem = morse.enabled
+  const morse = isLocal() ? undefined : getMorseConfig(process.env, network);
+  const mem = morse?.enabled
     ? createMorseMemLike(new LiveMorseRepository(morse), owner, network === "mainnet" ? 5_042 : 5_042_002)
     : createLocalMem();
   s.owners.set(key, mem);
