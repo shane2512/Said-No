@@ -27,7 +27,7 @@ export function GlyphFilter() {
 }
 
 /** Nav, grid lines and footer for every inner page, plus the shared scroll and reveal motion. */
-export default function Shell({ children }: { children: ReactNode }) {
+export default function Shell({ children, headerTools }: { children: ReactNode; headerTools?: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const path = usePathname();
   const session = useSession();
@@ -77,6 +77,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           <Link className="cta" href="/app">Try it</Link>
         </nav>
         <div className="nav-line" /><div className="nav-corner l" /><div className="nav-corner r" />
+        {headerTools}
       </header>
       <main>{children}</main>
       <footer className="site-foot">
